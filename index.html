@@ -3,469 +3,758 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>全渠道短剧运营决策看板</title>
+  <title>全渠道短剧运营决策看板 · BI</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
-    .card { @apply bg-white border border-slate-200 rounded-xl shadow-sm; }
-    .chip { @apply inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition; }
-    .chip-on { @apply bg-blue-600 text-white border-blue-600; }
-    .chip-off { @apply bg-white text-slate-600 border-slate-300 hover:border-blue-400; }
-    .sel { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500; }
-    .lbl { @apply block text-xs font-semibold text-slate-500 mb-1.5; }
-    .th { @apply px-3 py-2 text-left text-xs font-semibold text-slate-500 cursor-pointer select-none whitespace-nowrap hover:text-blue-600; }
-    .td { @apply px-3 py-2 text-xs text-slate-700 border-t border-slate-100 whitespace-nowrap; }
-    .tab { @apply px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer; }
-    .tab-on { @apply bg-blue-600 text-white; }
-    .tab-off { @apply bg-slate-100 text-slate-600 hover:bg-slate-200; }
-    .scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-    .scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+    :root{
+      --primary:#2563EB; --primary-soft:#EFF6FF; --b:#F59E0B; --win:#10B981;
+      --border:#E5E7EB; --bg:#F8FAFC; --text:#0F172A; --muted:#64748B;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;min-height:100%}
+    body{background:var(--bg);color:var(--text);font-size:13px;
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+    #sidebar{position:fixed;left:0;top:0;bottom:0;width:220px;background:#FFFFFF;
+      border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:20}
+    .brand{height:64px;display:flex;align-items:center;gap:9px;padding:0 15px;
+      border-bottom:1px solid var(--border);font-size:15px;font-weight:700;white-space:nowrap}
+    .brand-mark{width:28px;height:28px;flex:0 0 28px;border-radius:8px;background:var(--primary);
+      color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+    .nav{padding:12px 0 4px;flex:1}
+    .nav-item{height:42px;display:flex;align-items:center;gap:10px;padding:0 14px;
+      border-left:3px solid transparent;color:#475569;cursor:pointer;user-select:none;font-size:13px}
+    .nav-item:hover{background:var(--bg)}
+    .nav-item.active{border-left-color:var(--primary);background:var(--primary-soft);
+      color:var(--primary);font-weight:700}
+    .nav-ico{width:18px;flex:0 0 18px;text-align:center;font-size:14px}
+    .scope{margin:8px 12px 10px;padding:10px;border-radius:8px;background:#FFFBEB;
+      border:1px solid #FDE68A;color:#92400E;font-size:11px;line-height:1.6}
+    .scope b{color:#B45309}
+    .scope button{margin-top:7px;border:0;background:var(--b);color:#fff;border-radius:6px;
+      padding:5px 8px;font-size:11px;cursor:pointer}
+    .scope button:hover{background:#D97706}
+    .side-meta{margin:0 12px 16px;padding-top:12px;border-top:1px solid var(--border);
+      font-size:11px;color:var(--muted);line-height:1.8}
+    .side-meta b{color:#334155}
+    #main{margin-left:220px;padding:24px;min-height:100vh}
+    .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+    .page-head h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-.2px}
+    .page-head p{margin:5px 0 0;font-size:12px;color:var(--muted)}
+    .count-pill{font-size:12px;color:var(--primary);background:var(--primary-soft);
+      border:1px solid #BFDBFE;border-radius:999px;padding:5px 12px;font-weight:600}
+    .view{display:none}
+    .view.active{display:block}
+    .card{background:#FFFFFF;border:1px solid var(--border);border-radius:8px;padding:16px}
+    .card-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;
+      color:var(--text);margin-bottom:14px;min-height:18px}
+    .card-title::before{content:"";display:inline-block;width:3px;height:16px;flex:0 0 3px;
+      background:var(--primary);border-radius:2px}
+    .card-title .sub{font-size:11px;font-weight:400;color:var(--muted);margin-left:auto}
+    .grid{display:grid;gap:16px}
+    .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+    .mb16{margin-bottom:16px}
+    .kpi-val{font-size:24px;font-weight:700;margin-top:8px;line-height:1.1}
+    .kpi-label{font-size:12px;color:var(--muted)}
+    .kpi-hint{font-size:10px;color:#94A3B8;margin-top:7px}
+    .sel{border:1px solid var(--border);border-radius:6px;background:#fff;padding:6px 8px;
+      font-size:12px;color:#334155;outline:none;max-width:100%}
+    .sel:focus{border-color:var(--primary);box-shadow:0 0 0 2px #DBEAFE}
+    .sel:disabled{background:#F8FAFC;color:#94A3B8}
+    .inp{border:1px solid var(--border);border-radius:6px;background:#fff;padding:7px 9px;
+      font-size:12px;color:#334155;outline:none;width:100%}
+    .inp:focus{border-color:var(--primary);box-shadow:0 0 0 2px #DBEAFE}
+    .lbl{display:block;font-size:11px;color:var(--muted);margin-bottom:5px;font-weight:600}
+    .btn{border:1px solid var(--border);background:#fff;border-radius:6px;padding:6px 12px;
+      font-size:12px;cursor:pointer;color:#334155}
+    .btn:hover{background:var(--bg)}
+    .btn-primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+    .btn-primary:hover{background:#1D4ED8}
+    .btn-b{background:var(--b);border-color:var(--b);color:#fff;font-weight:600}
+    .tab{border:1px solid var(--border);background:#fff;border-radius:6px;padding:6px 12px;
+      font-size:12px;cursor:pointer;color:#475569}
+    .tab.active{background:var(--primary-soft);border-color:#BFDBFE;color:var(--primary);font-weight:700}
+    .tabs{display:flex;flex-wrap:wrap;gap:7px}
+    .win{color:var(--win)!important;font-weight:700}
+    .tie{color:#94A3B8}
+    .chart{width:100%;height:280px}
+    .chart-sm{width:100%;height:250px}
+    .tbl{width:100%;border-collapse:collapse;font-size:12px}
+    .tbl th{background:var(--bg);color:#475569;font-weight:600;text-align:left;padding:8px;
+      white-space:nowrap;border-bottom:1px solid var(--border);cursor:pointer;user-select:none}
+    .tbl th:hover{color:var(--primary)}
+    .tbl td{padding:8px;border-bottom:1px solid #F1F5F9;white-space:nowrap}
+    .tbl tr.row{cursor:pointer}
+    .tbl tr.row:hover{background:#F8FAFC}
+    .tbl th.nosort{cursor:default}
+    .badge{display:inline-block;border-radius:999px;padding:2px 8px;font-size:10px;white-space:nowrap}
+    .badge-blue{background:#DBEAFE;color:#1D4ED8}
+    .badge-amber{background:#FEF3C7;color:#B45309}
+    .badge-slate{background:#F1F5F9;color:#475569}
+    .badge-green{background:#D1FAE5;color:#047857}
+    .item{border:1px solid var(--border);border-radius:8px;padding:11px;background:#fff;
+      display:flex;flex-direction:column;gap:6px}
+    .item .t{font-size:12px;font-weight:600;line-height:1.45}
+    .item .s{font-size:11px;color:var(--muted);line-height:1.55}
+    .scroll{overflow:auto;max-height:420px}
+    .scroll::-webkit-scrollbar{width:8px;height:8px}
+    .scroll::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:8px}
+    .cohort{border-top:3px solid var(--primary)}
+    .cohort.b{border-top-color:var(--b)}
+    .cohort .cohort-title{font-size:13px;font-weight:700;color:var(--primary)}
+    .cohort.b .cohort-title{color:#B45309}
+    .cohort-foot{margin-top:10px;padding-top:9px;border-top:1px dashed var(--border);
+      font-size:11px;color:var(--muted)}
+    .cohort-foot b{font-size:13px;color:var(--text)}
+    .diag{background:#EEF2F7;border:1px solid #E2E8F0;border-radius:8px;padding:14px;
+      font-size:12px;line-height:1.85;color:#334155}
+    .diag h4{margin:0 0 8px;font-size:13px;color:var(--text)}
+    .diag ul{margin:8px 0 0;padding-left:18px}
+    .diag .warn{color:#B45309;font-weight:600;margin-top:8px}
+    .empty{padding:30px 10px;text-align:center;color:#94A3B8;font-size:12px}
+    .note{font-size:11px;color:var(--muted);line-height:1.7}
+    #toast{position:fixed;right:20px;bottom:20px;background:#0F172A;color:#fff;font-size:12px;
+      padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.2);display:none;z-index:50}
+    @media(max-width:1100px){.g5{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:860px){#sidebar{position:static;width:100%;height:auto}
+      #main{margin-left:0}.g2,.g3{grid-template-columns:minmax(0,1fr)}}
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800">
-<div class="max-w-[1600px] mx-auto px-5 py-6">
+<body>
+<aside id="sidebar">
+  <div class="brand"><span class="brand-mark">剧</span><span>短剧运营 BI 看板</span></div>
+  <nav class="nav" id="nav">
+    <div class="nav-item active" data-view="overview"><span class="nav-ico">▦</span>总览</div>
+    <div class="nav-item" data-view="blackhorse"><span class="nav-ico">🔥</span>上线新剧黑马</div>
+    <div class="nav-item" data-view="ratings"><span class="nav-ico">📊</span>评级体系</div>
+    <div class="nav-item" data-view="library"><span class="nav-ico">📚</span>剧集库</div>
+    <div class="nav-item" data-view="compare"><span class="nav-ico">⚖️</span>剧集对比</div>
+    <div class="nav-item" data-view="focus"><span class="nav-ico">⚠️</span>重点关注</div>
+  </nav>
+  <div class="scope" id="scope-box">
+    <div id="scope-text"><b>当前口径</b><br>海外ai本土剧 · 番茄独家 / 非独家</div>
+    <button id="scope-toggle" type="button">查看全量剧目</button>
+  </div>
+  <div class="side-meta">
+    <div>数据来源：<b>data.json</b></div>
+    <div>统计基准日：<b id="side-stat">—</b></div>
+    <div>口径说明：<span id="side-scope">默认锁定海外剧 + 番茄独家/非独家；缺失指标显示 —，不补 0。</span></div>
+  </div>
+</aside>
 
-  <!-- 页头 -->
-  <header class="flex flex-wrap items-end justify-between gap-3 mb-5">
+<main id="main">
+  <header class="page-head">
     <div>
-      <h1 class="text-2xl font-bold tracking-tight text-slate-900">全渠道短剧运营决策看板</h1>
-      <p class="text-xs text-slate-500 mt-1" id="meta-line">正在加载数据…</p>
+      <h1>全渠道短剧运营决策看板</h1>
+      <p id="meta-line">正在加载 data.json…</p>
     </div>
-    <div class="flex items-center gap-2">
-      <span class="text-xs text-slate-500" id="filter-count"></span>
-      <button id="export-btn" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-4 py-2 shadow-sm">导出当前筛选结果 (Excel)</button>
-    </div>
+    <span class="count-pill" id="count-pill">—</span>
   </header>
 
-  <!-- 筛选器 -->
-  <section class="card p-4 mb-5">
-    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-      <div><label class="lbl">剧目类型</label><select id="f-type" class="sel"></select></div>
-      <div class="xl:col-span-2">
-        <label class="lbl">授权范围（可多选，清空即全量）</label>
-        <div class="flex flex-wrap items-center gap-1.5" id="f-licenses"></div>
-        <div class="flex gap-3 mt-1.5 text-[11px]">
-          <button id="lic-default" class="text-blue-600 hover:underline">恢复默认</button>
-          <button id="lic-clear" class="text-slate-500 hover:underline">清空（查看全量）</button>
+  <!-- 1 总览 -->
+  <section class="view active" id="view-overview">
+    <div class="grid g5 mb16">
+      <div class="card"><div class="kpi-label">有效监控剧数</div><div class="kpi-val" id="k-total">—</div><div class="kpi-hint">当前口径全量</div></div>
+      <div class="card"><div class="kpi-label">累计总消耗</div><div class="kpi-val" id="k-spend">—</div><div class="kpi-hint">仅统计有值剧目</div></div>
+      <div class="card"><div class="kpi-label">在投剧平均 ROI</div><div class="kpi-val" id="k-roi">—</div><div class="kpi-hint">已上线且 ROI 有值</div></div>
+      <div class="card"><div class="kpi-label">首发黑马数</div><div class="kpi-val" id="k-black">—</div><div class="kpi-hint">运营状态判定</div></div>
+      <div class="card"><div class="kpi-label">重点预警数</div><div class="kpi-val" id="k-warn">—</div><div class="kpi-hint">异常 + 低效 + 冲刺</div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><div class="card-title">上线周期分布<span class="sub">剧目数</span></div><div class="chart" id="chart-cycle-ov"></div></div>
+      <div class="card"><div class="card-title">TT原生 / TT小程序 / YT 评级分布<span class="sub">S / A / B / C</span></div><div class="chart" id="chart-channel-ov"></div></div>
+    </div>
+  </section>
+
+  <!-- 2 上线新剧黑马 -->
+  <section class="view" id="view-blackhorse">
+    <div class="card">
+      <div class="card-title">🔥 首发黑马 & 爆款冲刺<span class="sub">按累计 ROI 排序 · 点击「对比」加入单剧曲线</span></div>
+      <div class="grid g2" id="horse-grid"></div>
+    </div>
+  </section>
+
+  <!-- 3 评级体系 -->
+  <section class="view" id="view-ratings">
+    <div class="grid g2 mb16">
+      <div class="card"><div class="card-title">综合发行评级占比<span class="sub">S+ → C</span></div><div class="chart" id="chart-grade"></div></div>
+      <div class="card"><div class="card-title">预评级 vs 实际定级变化<span class="sub" id="grade-change-sum">—</span></div><div class="chart" id="chart-change"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">三大渠道播放量分级标准对照<span class="sub">标准取自 data.json / channel_summary</span></div>
+      <div class="scroll"><table class="tbl" id="standard-table"></table></div>
+    </div>
+  </section>
+
+  <!-- 4 剧集库 -->
+  <section class="view" id="view-library">
+    <div class="card mb16">
+      <div class="card-title">组合筛选<span class="sub">
+        <button class="btn btn-primary" id="export-btn" type="button">导出当前筛选结果 (Excel)</button>
+      </span></div>
+      <div class="grid g5">
+        <div><label class="lbl">授权范围</label><select class="sel" id="lib-license" style="width:100%"></select></div>
+        <div><label class="lbl">上线周期</label><select class="sel" id="lib-cycle" style="width:100%"></select></div>
+        <div><label class="lbl">综合评级</label><select class="sel" id="lib-grade" style="width:100%"></select></div>
+        <div><label class="lbl">频道（男频/女频）</label><select class="sel" id="lib-channel" style="width:100%"></select></div>
+        <div><label class="lbl">剧名 / 剧本名关键词</label><input class="inp" id="lib-q" placeholder="输入关键词…" /></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">剧集明细<span class="sub" id="lib-count">—</span></div>
+      <div class="note mb16">点击表头排序 · 点击任意行展开剧情简介与数据质量标记 · 勾选「对比」加入单剧 ROI 曲线（最多 5 部）</div>
+      <div class="scroll"><table class="tbl" id="lib-table"></table></div>
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px">
+        <button class="btn" id="lib-prev" type="button">上一页</button>
+        <span class="note" id="lib-page">—</span>
+        <button class="btn" id="lib-next" type="button">下一页</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 剧集对比 -->
+  <section class="view" id="view-compare">
+    <div class="card mb16" style="padding:10px 16px;display:flex;align-items:center;gap:8px">
+      <button class="tab active" id="sub-ab" type="button">A/B 组群体对比</button>
+      <button class="tab" id="sub-single" type="button">单剧 ROI 曲线对比</button>
+    </div>
+
+    <div id="compare-ab">
+      <div class="grid g2 mb16">
+        <div class="card cohort">
+          <div class="cohort-title">🟦 A 组 · 圈选条件</div>
+          <div class="grid g2" style="gap:10px;margin-top:12px">
+            <div><label class="lbl">关键词</label><input class="inp" id="ab-a-q" placeholder="剧名 / 剧本名…" /></div>
+            <div><label class="lbl">上线月份</label><select class="sel" id="ab-a-month" style="width:100%"></select></div>
+            <div><label class="lbl">授权范围</label><select class="sel" id="ab-a-license" style="width:100%"></select></div>
+            <div><label class="lbl">频道（男频/女频）</label><select class="sel" id="ab-a-channel" style="width:100%"></select></div>
+            <div><label class="lbl">综合评级</label><select class="sel" id="ab-a-grade" style="width:100%"></select></div>
+          </div>
+          <div class="cohort-foot">当前圈选 <b id="ab-a-count">—</b> 部</div>
+        </div>
+        <div class="card cohort b">
+          <div class="cohort-title">🟧 B 组 · 圈选条件</div>
+          <div class="grid g2" style="gap:10px;margin-top:12px">
+            <div><label class="lbl">关键词</label><input class="inp" id="ab-b-q" placeholder="剧名 / 剧本名…" /></div>
+            <div><label class="lbl">上线月份</label><select class="sel" id="ab-b-month" style="width:100%"></select></div>
+            <div><label class="lbl">授权范围</label><select class="sel" id="ab-b-license" style="width:100%"></select></div>
+            <div><label class="lbl">频道（男频/女频）</label><select class="sel" id="ab-b-channel" style="width:100%"></select></div>
+            <div><label class="lbl">综合评级</label><select class="sel" id="ab-b-grade" style="width:100%"></select></div>
+          </div>
+          <div class="cohort-foot">当前圈选 <b id="ab-b-count">—</b> 部</div>
         </div>
       </div>
-      <div><label class="lbl">上线周期</label><select id="f-cycle" class="sel"></select></div>
-      <div><label class="lbl">综合发行评级</label><select id="f-grade" class="sel"></select></div>
-      <div><label class="lbl">运营状态</label><select id="f-status" class="sel"></select></div>
-    </div>
-    <div class="mt-4 flex items-center gap-3">
-      <div class="flex-1"><label class="lbl">剧名 / 剧本名搜索</label><input id="f-search" class="sel" placeholder="输入剧名、剧本名或别名关键词…" /></div>
-      <button id="reset-btn" class="mt-5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">重置默认筛选</button>
-    </div>
-  </section>
 
-  <!-- ① KPI -->
-  <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-5" id="kpis">
-    <div class="card p-4"><div class="text-xs text-slate-500">有效监控剧数</div><div class="text-2xl font-bold mt-1" id="k-total">—</div></div>
-    <div class="card p-4"><div class="text-xs text-slate-500">总消耗</div><div class="text-2xl font-bold mt-1" id="k-spend">—</div></div>
-    <div class="card p-4"><div class="text-xs text-slate-500">平均 ROI</div><div class="text-2xl font-bold mt-1" id="k-roi">—</div></div>
-    <div class="card p-4"><div class="text-xs text-slate-500">近7日上新数</div><div class="text-2xl font-bold mt-1" id="k-recent">—</div></div>
-    <div class="card p-4"><div class="text-xs text-slate-500">首发黑马数</div><div class="text-2xl font-bold mt-1 text-rose-600" id="k-black">—</div></div>
-    <div class="card p-4"><div class="text-xs text-slate-500" title="数据异常剧 + 综合低效剧 + 爆款冲刺剧">重点预警数</div><div class="text-2xl font-bold mt-1 text-amber-600" id="k-warn">—</div></div>
-  </section>
-
-  <!-- ② 双栏监控 -->
-  <section class="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-5">
-    <div class="card p-4">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="font-semibold text-slate-900">🔥 首发黑马榜</h2>
-        <span class="text-[11px] text-slate-400">点击条目加入横向对比</span>
+      <div class="card mb16">
+        <div class="card-title">核心指标对比<span class="sub">🏆 绿色加粗为占优方 · 持平显示 =</span></div>
+        <div class="grid g2">
+          <div class="scroll"><table class="tbl" id="ab-table"></table></div>
+          <div class="diag" id="ab-diag"></div>
+        </div>
       </div>
-      <div id="black-list" class="scroll max-h-[360px] overflow-y-auto space-y-2"></div>
-    </div>
-    <div class="card p-4">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="font-semibold text-slate-900">⚠️ 重点关注与异常预警</h2>
-        <span class="text-[11px] text-slate-400">点击条目加入横向对比</span>
-      </div>
-      <div class="flex flex-wrap gap-1.5 mb-3" id="alert-tabs"></div>
-      <div id="alert-list" class="scroll max-h-[320px] overflow-y-auto space-y-2"></div>
-    </div>
-  </section>
 
-  <!-- ③ 评级体系总览 -->
-  <section class="card p-4 mb-5">
-    <h2 class="font-semibold text-slate-900 mb-3">📊 评级体系总览</h2>
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      <div><div class="text-xs text-slate-500 mb-1">综合发行评级分布</div><div id="chart-grade" class="h-[280px]"></div></div>
-      <div><div class="text-xs text-slate-500 mb-1">发行预评级 vs 实际定级</div><div id="chart-pre-actual" class="h-[280px]"></div></div>
-      <div><div class="text-xs text-slate-500 mb-1">三大自然流渠道分级</div><div id="chart-channels" class="h-[280px]"></div></div>
-    </div>
-  </section>
-
-  <!-- ④ 上线新剧集汇总 -->
-  <section class="card p-4 mb-5">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold text-slate-900">🆕 上线新剧集汇总</h2>
-      <span class="text-[11px] text-slate-400">测出率 = IAP 达标剧数 / 该周期剧数</span>
-    </div>
-    <div id="chart-cycle" class="h-[280px] mb-5"></div>
-    <div class="flex items-center justify-between mb-2">
-      <div class="text-xs text-slate-500">全量明细（点击表头排序，点击剧名展开简介，勾选加入对比）</div>
-      <div class="flex items-center gap-2 text-xs">
-        <button id="page-prev" class="rounded border border-slate-300 px-2 py-1 bg-white hover:bg-slate-100">上一页</button>
-        <span id="page-info">—</span>
-        <button id="page-next" class="rounded border border-slate-300 px-2 py-1 bg-white hover:bg-slate-100">下一页</button>
+      <div class="grid g2">
+        <div class="card"><div class="card-title">综合发行评级分布对比<span class="sub">A组 vs B组</span></div><div class="chart" id="chart-ab-grade"></div></div>
+        <div class="card"><div class="card-title">IAP 表现 / 渠道评级分布对比<span class="sub">占比 %</span></div><div class="chart" id="chart-ab-perf"></div></div>
       </div>
     </div>
-    <div class="scroll overflow-x-auto">
-      <table class="w-full text-xs" id="detail-table">
-        <thead><tr id="detail-head" class="bg-slate-50"></tr></thead>
-        <tbody id="detail-body"></tbody>
-      </table>
-    </div>
-  </section>
 
-  <!-- ⑤ 多剧横向对比 -->
-  <section class="card p-4 mb-5">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold text-slate-900">📈 多剧横向对比</h2>
-      <div class="flex items-center gap-3">
-        <span class="text-[11px] text-slate-400" id="compare-hint">已选 0 / 5 部</span>
-        <button id="compare-clear" class="text-xs text-slate-500 hover:underline">清空选择</button>
+    <div id="compare-single" style="display:none">
+      <div class="card mb16">
+        <div class="card-title">选择 2–5 部剧<span class="sub" id="single-hint">已选 0 / 5</span></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <select class="sel" id="single-picker" style="flex:1"></select>
+          <button class="btn btn-primary" id="single-add" type="button">＋ 加入对比</button>
+        </div>
+        <div id="single-chips" style="display:flex;flex-wrap:wrap;gap:7px;margin-top:12px"></div>
       </div>
-    </div>
-    <div id="compare-chips" class="flex flex-wrap gap-1.5 mb-3"></div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div><div class="text-xs text-slate-500 mb-1">ROI 成长曲线（ROI0 → ROI3 → ROI7 → 累计ROI）</div><div id="chart-roi" class="h-[320px]"></div></div>
-      <div><div class="text-xs text-slate-500 mb-1">播放量 / 消耗对比</div><div id="chart-volume" class="h-[320px]"></div></div>
+      <div class="card"><div class="card-title">ROI 成长曲线对比<span class="sub">ROI0 → ROI3 → ROI7 → 累计ROI</span></div><div class="chart" style="height:360px" id="chart-roi-single"></div></div>
     </div>
   </section>
 
-  <footer class="text-[11px] text-slate-400 pb-6" id="footer-line"></footer>
-</div>
+  <!-- 6 重点关注 -->
+  <section class="view" id="view-focus">
+    <div class="card">
+      <div class="card-title">重点关注清单<span class="sub">触发原因 · 当前指标 · 下次复核日期</span></div>
+      <div class="tabs mb16" id="focus-tabs"></div>
+      <div class="scroll" id="focus-list" style="max-height:none"></div>
+    </div>
+  </section>
 
-<div id="toast" class="fixed bottom-5 right-5 hidden rounded-lg bg-slate-900 text-white text-xs px-4 py-2 shadow-lg"></div>
+  <footer class="note" style="margin-top:20px;text-align:center" id="footer-line"></footer>
+</main>
+
+<div id="toast"></div>
 
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const PALETTE = ['#2563eb','#dc2626','#059669','#d97706','#7c3aed'];
-const WARN_STATUSES = new Set(['数据异常剧','综合低效剧','爆款冲刺剧']);
-const DEFAULT_LICENSES = ['番茄独家','非独家'];
+const COLOR_A = '#2563EB', COLOR_B = '#F59E0B', COLOR_WIN = '#10B981';
+const WARN_STATUSES = new Set(['数据异常剧', '综合低效剧', '爆款冲刺剧']);
+const SA_GRADES = new Set(['S+', 'S', 'S-', 'A+', 'A', 'A-']);
+const GRADE_ORDER = ['S+', 'S', 'S-', 'A+', 'A', 'A-', 'B', 'C'];
+const CYCLE_ORDER = ['0-3天', '3-7天', '7-14天', '14-30天', '30天以上', '未上线', '未知'];
+const FOCUS_TABS = ['数据异常剧', '综合低效剧', 'IAA候选剧', '待上线'];
+const FLAG_LABELS = {
+  'launch_date_after_stat_date': '上线日期晚于统计日', 'iaa_date_after_stat_date': 'IAA 日期晚于统计日',
+  'stat_date_inconsistent': '跨表统计日期不一致', 'duplicate_records': '重复记录',
+  'revenue_parse_failed': '收入解析失败', 'revenue_is_lower_bound': '收入为下界估计',
+  'iap_daily_spend_source_missing': '当日消耗无数据源', 'placeholder_present': '存在 / 占位',
+  'fuzzy_candidate_needs_review': '模糊匹配待人工确认', 'unmatched_or_single_source': '单表孤立记录'
+};
 const state = {
-  data: null, rows: [], type: '海外ai本土剧', licenses: new Set(DEFAULT_LICENSES),
-  cycle: '', grade: '', status: '', q: '', tab: '数据异常剧',
-  selected: new Set(), sort: { key: 'first_launch_date', dir: 'desc' }, page: 1, pageSize: 25,
-  charts: {}, expanded: new Set()
+  data: null, base: [], libRows: [], view: 'overview', full: false,
+  lib: { license: '', cycle: '', grade: '', channel: '', q: '' },
+  abSub: 'ab',
+  ab: {
+    a: { q: '', month: '2026-12', license: '', channel: '', grade: '' },
+    b: { q: '', month: '2026-11', license: '', channel: '', grade: '' }
+  },
+  focusTab: '数据异常剧', selected: new Set(),
+  libSort: { key: 'first_launch_date', dir: 'desc' }, libPage: 1, pageSize: 25,
+  expanded: new Set(), charts: {}
 };
 
-function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+/* ---------------- helpers ---------------- */
+function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
-function money(v) { const n = num(v); return n === null ? '—' : '$' + n.toLocaleString('en-US',{maximumFractionDigits:0}); }
-function pct(v) { const n = num(v); return n === null ? '—' : (n*100).toFixed(1) + '%'; }
-function shortTitle(t) { const s = String(t ?? '未命名'); return s.length > 46 ? s.slice(0,44) + '…' : s; }
-function parseDate(s) { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); return m ? new Date(Date.UTC(+m[1], +m[2]-1, +m[3])) : null; }
-function iso(d) { return d.toISOString().slice(0,10); }
-function addDays(d, n) { const x = new Date(d.getTime()); x.setUTCDate(x.getUTCDate()+n); return x; }
-function toast(msg) { const el=$('toast'); el.textContent=msg; el.classList.remove('hidden'); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.add('hidden'),2200); }
+function money(v) { const n = num(v); return n === null ? '—' : '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 }); }
+function pct(v) { const n = num(v); return n === null ? '—' : (n * 100).toFixed(1) + '%'; }
+function pct100(v) { const n = num(v); return n === null ? null : +(n * 100).toFixed(2); }
+function short(t, n) { const s = String(t ?? '—'); return s.length > (n || 40) ? s.slice(0, (n || 40) - 1) + '…' : s; }
+function avgNum(arr) { const v = arr.filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+function ratioNum(total, good) { return total ? good / total : null; }
+function fmtWatch(v) { return v === null ? '—' : v.toFixed(2) + ' 分'; }
+function cmpNum(a, b) { if (a === null && b === null) return 0; if (a === null) return -1; if (b === null) return 1; if (Math.abs(a - b) < 1e-9) return 0; return a > b ? 1 : -1; }
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => { el.style.display = 'none'; }, 2200); }
 function chart(id, option) {
-  const el = $(id); if (!el) return;
+  const el = $(id); if (!el || typeof echarts === 'undefined') return;
   if (!state.charts[id]) state.charts[id] = echarts.init(el);
   state.charts[id].setOption(option, true);
 }
-const axisBase = { axisLine:{lineStyle:{color:'#cbd5e1'}}, axisLabel:{color:'#64748b',fontSize:11}, splitLine:{lineStyle:{color:'#f1f5f9'}} };
-
-function init() {
-  fetch('./data.json', {cache:'no-store'})
-    .then(r => { if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-    .then(d => { state.data = d; buildFilters(); applyFilters(); $('meta-line').textContent =
-      `数据版本 ${d.meta?.version ?? '—'} ｜ 生成于 ${d.meta?.generated_at ?? '—'} ｜ 数据源 ${d.meta?.source_type ?? '—'} ｜ 缺失数据一律不补 0`;
-      $('footer-line').textContent = `共 ${d.dramas.length} 部剧目，筛选后 ${state.rows.length} 部。缺失指标显示 —；IAA 收入/消耗无数据源，未宣称 IAA 转型成功。`;
-    })
-    .catch(e => { $('meta-line').textContent = `data.json 加载失败（${e.message}）。请通过本地 HTTP 服务打开：python3 -m http.server 8000`; });
+const axisBase = { axisLine: { lineStyle: { color: '#CBD5E1' } }, axisLabel: { color: '#64748B', fontSize: 11 }, splitLine: { lineStyle: { color: '#F1F5F9' } } };
+function emptyOpt(text) { return { title: { text: text, left: 'center', top: '43%', textStyle: { color: '#94A3B8', fontSize: 13, fontWeight: 400 } }, xAxis: { show: false }, yAxis: { show: false }, series: [] }; }
+function matchesQuery(d, q) {
+  const s = String(q || '').trim().toLowerCase(); if (!s) return true;
+  return [d.title, d.script_name, d.drama_id, ...(d.aliases || [])].filter(Boolean).join(' ').toLowerCase().includes(s);
 }
-
-function buildFilters() {
-  const d = state.data;
-  const types = Object.keys(d.summary?.by_drama_type || {}).filter(k => k !== 'None');
-  $('f-type').innerHTML = `<option value="">全部类型</option>` + types.map(t => `<option value="${esc(t)}" ${t===state.type?'selected':''}>${esc(t)}</option>`).join('');
-  const licenses = [...new Set(d.dramas.map(x => x.license_scope).filter(Boolean))].sort();
-  $('f-licenses').innerHTML = licenses.map(l => `<button class="chip ${state.licenses.has(l)?'chip-on':'chip-off'}" data-lic="${esc(l)}">${esc(l)}</button>`).join('');
-  const cycles = (d.cycles || []).map(c => c.label);
-  $('f-cycle').innerHTML = `<option value="">全部周期</option>` + cycles.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  const grades = [...new Set(d.dramas.map(x => x.composite_grade).filter(Boolean))].sort();
-  $('f-grade').innerHTML = `<option value="">全部评级</option>` + grades.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
-  const statuses = Object.keys(d.operations?.by_status || {});
-  $('f-status').innerHTML = `<option value="">全部状态</option>` + statuses.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-
-  $('f-type').onchange = e => { state.type=e.target.value; applyFilters(); };
-  $('f-cycle').onchange = e => { state.cycle=e.target.value; applyFilters(); };
-  $('f-grade').onchange = e => { state.grade=e.target.value; applyFilters(); };
-  $('f-status').onchange = e => { state.status=e.target.value; applyFilters(); };
-  let timer; $('f-search').oninput = e => { clearTimeout(timer); timer=setTimeout(()=>{ state.q=e.target.value.trim().toLowerCase(); applyFilters(); },180); };
-  $('f-licenses').onclick = e => { const b=e.target.closest('[data-lic]'); if(!b) return; const l=b.dataset.lic;
-    if(state.licenses.has(l)) state.licenses.delete(l); else state.licenses.add(l); b.className='chip '+(state.licenses.has(l)?'chip-on':'chip-off'); applyFilters(); };
-  $('lic-default').onclick = () => { state.licenses=new Set(DEFAULT_LICENSES); buildFilters(); applyFilters(); };
-  $('lic-clear').onclick = () => { state.licenses=new Set(); buildFilters(); applyFilters(); };
-  $('reset-btn').onclick = () => { state.type='海外ai本土剧'; state.licenses=new Set(DEFAULT_LICENSES); state.cycle=''; state.grade=''; state.status=''; state.q='';
-    $('f-type').value=state.type; $('f-cycle').value=''; $('f-grade').value=''; $('f-status').value=''; $('f-search').value=''; buildFilters(); applyFilters(); };
-  $('alert-tabs').onclick = e => { const b=e.target.closest('[data-tab]'); if(!b) return; state.tab=b.dataset.tab; renderAlerts(); };
-  $('compare-clear').onclick = () => { state.selected.clear(); renderCompare(); renderTable(); };
-  $('page-prev').onclick = () => { if(state.page>1){state.page--; renderTable();} };
-  $('page-next').onclick = () => { const pages=Math.max(1,Math.ceil(state.rows.length/state.pageSize)); if(state.page<pages){state.page++; renderTable();} };
-  $('export-btn').onclick = exportExcel;
-  window.addEventListener('resize', () => Object.values(state.charts).forEach(c => c.resize()));
-}
-
-function applyFilters() {
-  const q = state.q;
-  state.rows = state.data.dramas.filter(d => {
-    if (state.type && d.drama_type !== state.type) return false;
-    if (state.licenses.size && !state.licenses.has(d.license_scope)) return false;
-    if (state.cycle && d.cycle !== state.cycle) return false;
-    if (state.grade && d.composite_grade !== state.grade) return false;
-    if (state.status && d.operation_status !== state.status) return false;
-    if (q) {
-      const hay = [d.title, d.script_name, d.drama_id, ...(d.aliases||[])].filter(Boolean).join(' ').toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-  state.page = 1;
-  $('filter-count').textContent = `当前筛选 ${state.rows.length} / ${state.data.dramas.length} 部`;
-  renderAll();
-}
-
-function renderAll() { renderKPI(); renderBlackHorse(); renderAlerts(); renderRatings(); renderCycleSummary(); renderTable(); renderCompare(); }
-
-function renderKPI() {
-  const rows = state.rows;
-  const spends = rows.map(d=>num(d.iap?.total_spend)).filter(v=>v!==null);
-  const rois = rows.map(d=>num(d.iap?.roi)).filter(v=>v!==null);
-  const dates = rows.map(d=>parseDate(d.stat_date)).filter(Boolean);
-  const anchor = dates.length ? new Date(Math.max(...dates)) : parseDate(state.data.meta?.generated_at);
-  const recent = anchor ? rows.filter(d => { const ld=parseDate(d.first_launch_date); return ld && ld>=addDays(anchor,-6) && ld<=anchor; }).length : 0;
-  $('k-total').textContent = rows.length;
-  $('k-spend').textContent = spends.length ? money(spends.reduce((a,b)=>a+b,0)) : '—';
-  $('k-roi').textContent = rois.length ? pct(rois.reduce((a,b)=>a+b,0)/rois.length) : '—';
-  $('k-recent').textContent = anchor ? recent : '—';
-  $('k-black').textContent = rows.filter(d=>d.operation_status==='首发黑马').length;
-  $('k-warn').textContent = rows.filter(d=>WARN_STATUSES.has(d.operation_status)).length;
-}
-
-function clickableItem(d, badge, badgeClass, sub) {
-  return `<div class="rounded-lg border border-slate-200 p-2.5 hover:border-blue-400 hover:bg-blue-50/40 cursor-pointer compare-item" data-id="${esc(d.drama_id)}">
-    <div class="flex items-start justify-between gap-2">
-      <div class="text-xs font-medium text-slate-800 leading-snug">${esc(shortTitle(d.title))}</div>
-      <span class="text-[10px] px-1.5 py-0.5 rounded ${badgeClass}">${esc(badge)}</span>
-    </div>
-    <div class="text-[11px] text-slate-500 mt-1">${sub}</div>
-  </div>`;
-}
-function bindCompareClicks(containerId) {
-  $(containerId).onclick = e => {
-    const el = e.target.closest('.compare-item'); if (!el) return;
-    toggleSelect(el.dataset.id);
-  };
-}
-
-function renderBlackHorse() {
-  const rows = state.rows.filter(d=>d.operation_status==='首发黑马')
-    .sort((a,b)=>(num(b.iap?.roi)??-1)-(num(a.iap?.roi)??-1));
-  $('black-list').innerHTML = rows.length ? rows.map(d => clickableItem(d,
-    'ROI ' + pct(d.iap?.roi), 'bg-rose-100 text-rose-700',
-    `周期 ${esc(d.cycle||'—')} ｜ 消耗 ${money(d.iap?.total_spend)} ｜ 综合评级 ${esc(d.composite_grade||'—')}`
-  )).join('') : `<div class="text-xs text-slate-400 py-8 text-center">当前筛选无首发黑马</div>`;
-}
-
-function alertRows(tab) {
-  const r = state.rows;
-  if (tab==='IAP测出') return r.filter(d=>d.iap?.result==='达标');
-  return r.filter(d=>(d.operation_tags||[]).includes(tab));
-}
-function renderAlerts() {
-  const tabs = [['数据异常剧','数据异常'],['综合低效剧','综合低效'],['爆款冲刺剧','爆款冲刺'],['IAP测出','IAP测出']];
-  $('alert-tabs').innerHTML = tabs.map(([key,label]) => {
-    const n = alertRows(key).length;
-    return `<button class="tab ${state.tab===key?'tab-on':'tab-off'}" data-tab="${key}">${label} ${n}</button>`;
-  }).join('');
-  const rows = alertRows(state.tab);
-  $('alert-list').innerHTML = rows.length ? rows.map(d => clickableItem(d,
-    d.operation_status || d.iap?.result || '—', 'bg-amber-100 text-amber-700',
-    `<span class="text-slate-500">${esc(shortTitle(d.operation_reason||d.iap?.eval_detail||'')||'查看详情')}</span>`
-  )).join('') : `<div class="text-xs text-slate-400 py-8 text-center">该分类暂无剧目</div>`;
-}
-
-function countBy(rows, getter) {
-  const m = new Map();
-  rows.forEach(d => { const k = getter(d) ?? '未评级'; m.set(k, (m.get(k)||0)+1); });
-  return m;
-}
-function renderRatings() {
-  const rows = state.rows;
-  const gradeMap = countBy(rows, d=>d.composite_grade);
-  chart('chart-grade', {
-    tooltip:{trigger:'item'}, legend:{bottom:0,textStyle:{fontSize:11}},
-    series:[{type:'pie',radius:['40%','68%'],center:['50%','44%'],
-      label:{formatter:'{b}: {c}',fontSize:11},
-      data:[...gradeMap.entries()].map(([k,v])=>({name:k,value:v}))}]
-  });
-  const cats = ['S+','S','A-','A','B','C'];
-  const pre = cats.map(g=>rows.filter(d=>d.pre_release_grade===g).length);
-  const act = cats.map(g=>rows.filter(d=>d.actual_release_grade===g).length);
-  chart('chart-pre-actual', {
-    tooltip:{trigger:'axis'}, legend:{bottom:0,textStyle:{fontSize:11}},
-    grid:{left:40,right:16,top:20,bottom:50},
-    xAxis:{type:'category',data:cats,...axisBase}, yAxis:{type:'value',minInterval:1,...axisBase},
-    series:[{name:'发行预评级',type:'bar',data:pre,itemStyle:{color:'#93c5fd'}},
-            {name:'实际定级',type:'bar',data:act,itemStyle:{color:'#2563eb'}}]
-  });
-  const chans = [['tt_native_grade','TT原生'],['tt_mini_grade','TT小程序'],['yt_grade','YT']];
-  const grades = ['S','A','B','C'];
-  chart('chart-channels', {
-    tooltip:{trigger:'axis'}, legend:{bottom:0,textStyle:{fontSize:11}},
-    grid:{left:40,right:16,top:20,bottom:50},
-    xAxis:{type:'category',data:chans.map(c=>c[1]),...axisBase}, yAxis:{type:'value',minInterval:1,...axisBase},
-    series:grades.map((g,i)=>({name:g,type:'bar',data:chans.map(([k])=>rows.filter(d=>d.channels?.[k]===g).length),itemStyle:{color:PALETTE[i]}}))
-  });
-}
-
-function renderCycleSummary() {
-  const order = (state.data.cycles||[]).map(c=>c.label).filter(l=>l!=='未知');
-  const full = [...order, '未知'];
-  const spend = full.map(c=>state.rows.filter(d=>d.cycle===c).reduce((a,d)=>a+(num(d.iap?.total_spend)||0),0));
-  const rate = full.map(c=>{ const g=state.rows.filter(d=>d.cycle===c); return g.length? +(g.filter(d=>d.iap?.result==='达标').length/g.length*100).toFixed(1):0; });
-  chart('chart-cycle', {
-    tooltip:{trigger:'axis'}, legend:{bottom:0,textStyle:{fontSize:11}},
-    grid:{left:60,right:60,top:24,bottom:56},
-    xAxis:{type:'category',data:full,...axisBase},
-    yAxis:[{type:'value',name:'消耗',axisLabel:{formatter:v=>'$'+(v/1000).toFixed(0)+'k',color:'#64748b',fontSize:11},...axisBase},
-           {type:'value',name:'测出率%',min:0,max:100,axisLabel:{formatter:'{value}%',color:'#64748b',fontSize:11},splitLine:{show:false},...axisBase}],
-    series:[{name:'总消耗',type:'bar',data:spend,itemStyle:{color:'#60a5fa'}},
-            {name:'测出率',type:'line',yAxisIndex:1,data:rate,itemStyle:{color:'#dc2626'},smooth:true}]
-  });
-}
-
-const COLS = [
-  {key:'pick',label:'对比',sortable:false},
-  {key:'title',label:'剧名'},
-  {key:'script_name',label:'剧本名'},
-  {key:'license_scope',label:'授权范围'},
-  {key:'first_launch_date',label:'上线日期'},
-  {key:'cycle',label:'周期'},
-  {key:'composite_grade',label:'综合评级'},
-  {key:'operation_status',label:'运营状态'},
-  {key:'total_spend',label:'总消耗',get:d=>num(d.iap?.total_spend)},
-  {key:'roi',label:'ROI',get:d=>num(d.iap?.roi)},
-  {key:'roi0',label:'ROI0',get:d=>num(d.iap?.roi0)},
-  {key:'roi3',label:'ROI3',get:d=>num(d.iap?.roi3)},
-  {key:'roi7',label:'ROI7',get:d=>num(d.iap?.roi7)},
-  {key:'tt_native_grade',label:'TT原生',get:d=>d.channels?.tt_native_grade},
-  {key:'yt_grade',label:'YT',get:d=>d.channels?.yt_grade},
-];
-function cellValue(d, col) {
-  if (col.get) return col.get(d);
-  return d[col.key];
-}
-function renderTable() {
-  $('detail-head').innerHTML = COLS.map(c=>`<th class="th" data-key="${c.key}">${esc(c.label)}${state.sort.key===c.key?(state.sort.dir==='asc'?' ↑':' ↓'):''}</th>`).join('');
-  const sorted = [...state.rows].sort((a,b)=>{
-    const av=cellValue(a,COLS.find(c=>c.key===state.sort.key)||COLS[0]);
-    const bv=cellValue(b,COLS.find(c=>c.key===state.sort.key)||COLS[0]);
-    if (av===null||av===undefined) return 1; if (bv===null||bv===undefined) return -1;
-    const r = typeof av==='number'&&typeof bv==='number' ? av-bv : String(av).localeCompare(String(bv),'zh');
-    return state.sort.dir==='asc'?r:-r;
-  });
-  const pages = Math.max(1,Math.ceil(sorted.length/state.pageSize));
-  state.page = Math.min(state.page,pages);
-  const slice = sorted.slice((state.page-1)*state.pageSize, state.page*state.pageSize);
-  $('page-info').textContent = `${state.page} / ${pages} 页`;
-  $('detail-body').innerHTML = slice.map(d => {
-    const cells = COLS.map(c=>{
-      if (c.key==='pick') return `<td class="td"><input type="checkbox" class="cmp-box" data-id="${esc(d.drama_id)}" ${state.selected.has(d.drama_id)?'checked':''}></td>`;
-      if (c.key==='title') return `<td class="td"><button class="text-blue-600 hover:underline expand-btn" data-id="${esc(d.drama_id)}">${state.expanded.has(d.drama_id)?'▾':'▸'}</button> ${esc(shortTitle(d.title))}</td>`;
-      const v=cellValue(d,c);
-      const text=['total_spend','roi','roi0','roi3','roi7'].includes(c.key)?(c.key==='total_spend'?money(v):pct(v)):(v??'—');
-      return `<td class="td">${esc(text)}</td>`;
-    }).join('');
-    const detail = state.expanded.has(d.drama_id) ? `<tr class="bg-slate-50"><td colspan="${COLS.length}" class="px-3 py-3 text-xs text-slate-600">
-      <div><b>剧情简介：</b>${esc(d.synopsis||'—')}</div>
-      <div class="mt-1"><b>运营建议：</b>${esc(d.operation_action||'—')}</div>
-      <div class="mt-1"><b>判断依据：</b>${esc(d.operation_reason||'—')}</div>
-      <div class="mt-1"><b>下次复核：</b>${esc(d.next_review_date||'—')}　<b>数据质量：</b>${esc(d.data_quality_status||'—')}${d.asset_link?`　<a class="text-blue-600 underline" href="${esc(d.asset_link)}" target="_blank" rel="noreferrer">素材链接</a>`:''}</div>
-    </td></tr>` : '';
-    return `<tr>${cells}</tr>${detail}`;
-  }).join('');
-  $('detail-head').onclick = e => {
-    const th=e.target.closest('[data-key]'); if(!th||th.dataset.key==='pick') return;
-    const k=th.dataset.key; state.sort = { key:k, dir: state.sort.key===k && state.sort.dir==='asc'?'desc':'asc' }; renderTable();
-  };
-  $('detail-body').onclick = e => {
-    const b=e.target.closest('.expand-btn'); if(!b) return;
-    const id=b.dataset.id; if(state.expanded.has(id)) state.expanded.delete(id); else state.expanded.add(id); renderTable();
-  };
-  $('detail-body').onchange = e => {
-    const b=e.target.closest('.cmp-box'); if(!b) return;
-    if (e.target.checked && state.selected.size>=5) { e.target.checked=false; toast('最多同时对比 5 部剧'); return; }
-    if (e.target.checked) state.selected.add(b.dataset.id); else state.selected.delete(b.dataset.id);
-    renderCompare();
-  };
-}
-
-function toggleSelect(id) {
-  if (state.selected.has(id)) state.selected.delete(id);
-  else if (state.selected.size>=5) { toast('最多同时对比 5 部剧'); return; }
-  else state.selected.add(id);
-  renderCompare(); renderTable();
-}
-function selectedRows() { return [...state.selected].map(id=>state.data.dramas.find(d=>d.drama_id===id)).filter(Boolean); }
-function renderCompare() {
-  $('compare-hint').textContent = `已选 ${state.selected.size} / 5 部`;
-  $('compare-chips').innerHTML = selectedRows().map((d,i)=>`<span class="chip chip-off">${esc(shortTitle(d.title))}
-    <button class="text-slate-400 hover:text-rose-600" data-remove="${esc(d.drama_id)}">×</button></span>`).join('');
-  $('compare-chips').onclick = e => { const b=e.target.closest('[data-remove]'); if(!b) return; state.selected.delete(b.dataset.remove); renderCompare(); renderTable(); };
-  const rows = selectedRows();
-  if (rows.length<2) {
-    chart('chart-roi',{title:{text:'请至少选择 2 部剧',left:'center',top:'45%',textStyle:{color:'#94a3b8',fontSize:13}},xAxis:{show:false},yAxis:{show:false},series:[]});
-    chart('chart-volume',{title:{text:'请至少选择 2 部剧',left:'center',top:'45%',textStyle:{color:'#94a3b8',fontSize:13}},xAxis:{show:false},yAxis:{show:false},series:[]});
+function channelAvailable() { return !!(state.data && state.data.dramas.some(d => d.audience_gender)); }
+function fillChannelSelect(el, value) {
+  if (!el) return;
+  if (!channelAvailable()) {
+    el.innerHTML = '<option value="">数据源未提供</option>'; el.disabled = true;
+    el.title = 'data.json 未提供 audience_gender（男频/女频）字段，不做推测';
     return;
   }
-  const labels=['ROI0','ROI3','ROI7','累计ROI'];
-  const fields=['roi0','roi3','roi7','roi'];
-  chart('chart-roi',{
-    tooltip:{trigger:'axis',valueFormatter:v=>pct(v)}, legend:{bottom:0,textStyle:{fontSize:10}},
-    grid:{left:56,right:18,top:20,bottom:60},
-    xAxis:{type:'category',data:labels,...axisBase},
-    yAxis:{type:'value',axisLabel:{formatter:v=>(v*100).toFixed(0)+'%',color:'#64748b',fontSize:11},...axisBase},
-    series:rows.map((d,i)=>({name:shortTitle(d.title),type:'line',smooth:true,symbolSize:7,
-      data:fields.map(f=>num(d.iap?.[f])), connectNulls:true, itemStyle:{color:PALETTE[i%PALETTE.length]}}))
+  const opts = [...new Set(state.data.dramas.map(d => d.audience_gender).filter(Boolean))].sort();
+  el.innerHTML = '<option value="">全部频道</option>' + opts.map(o => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
+  el.disabled = false; el.value = value || '';
+}
+function fillSimpleSelect(el, values, current, allLabel) {
+  if (!el) return;
+  el.innerHTML = '<option value="">' + esc(allLabel) + '</option>' + values.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+  el.value = current || '';
+}
+function distinct(field) { return [...new Set(state.data.dramas.map(d => d[field]).filter(Boolean))].sort(); }
+function gradeOptions() {
+  const has = new Set(state.data.dramas.map(d => d.composite_grade).filter(Boolean));
+  const list = GRADE_ORDER.filter(g => has.has(g)); GRADE_ORDER.forEach(g => { if (!list.includes(g)) list.push(g); });
+  list.push('未评级'); return list;
+}
+function monthOptions() {
+  const set = new Set(state.data.dramas.map(d => (d.first_launch_date || '').slice(0, 7)).filter(Boolean));
+  set.add('2026-12'); set.add('2026-11');
+  return [...set].sort().reverse();
+}
+
+/* ---------------- boot ---------------- */
+function init() {
+  $('nav').onclick = e => { const n = e.target.closest('[data-view]'); if (n) switchView(n.dataset.view); };
+  $('scope-toggle').onclick = () => { state.full = !state.full; applyScope(); };
+  ['lib-license', 'lib-cycle', 'lib-grade', 'lib-channel', 'lib-q'].forEach(id => {
+    $(id).addEventListener(id === 'lib-q' ? 'input' : 'change', () => {
+      state.lib.license = $('lib-license').value; state.lib.cycle = $('lib-cycle').value;
+      state.lib.grade = $('lib-grade').value; state.lib.channel = $('lib-channel').value;
+      state.lib.q = $('lib-q').value.trim().toLowerCase();
+      state.libPage = 1; applyLib(); if (state.view === 'library') renderLibrary();
+    });
   });
-  chart('chart-volume',{
-    tooltip:{trigger:'axis'}, legend:{bottom:0,textStyle:{fontSize:10}},
-    grid:{left:60,right:60,top:20,bottom:60},
-    xAxis:{type:'category',data:rows.map(d=>shortTitle(d.title)),axisLabel:{interval:0,rotate:18,fontSize:9,color:'#64748b'},...axisBase},
-    yAxis:[{type:'value',name:'播放量',axisLabel:{formatter:v=>v>=10000?(v/10000).toFixed(0)+'万':v,color:'#64748b',fontSize:11},...axisBase},
-           {type:'value',name:'消耗',axisLabel:{formatter:v=>'$'+(v/1000).toFixed(0)+'k',color:'#64748b',fontSize:11},splitLine:{show:false},...axisBase}],
-    series:[{name:'播放量',type:'bar',data:rows.map(d=>num(d.iap?.views)??num(d.channels?.yt_valid_views)),itemStyle:{color:'#60a5fa'}},
-            {name:'消耗',type:'bar',yAxisIndex:1,data:rows.map(d=>num(d.iap?.total_spend)),itemStyle:{color:'#f59e0b'}}]
+  $('lib-prev').onclick = () => { if (state.libPage > 1) { state.libPage--; renderLibrary(); } };
+  $('lib-next').onclick = () => { const p = Math.max(1, Math.ceil(state.libRows.length / state.pageSize)); if (state.libPage < p) { state.libPage++; renderLibrary(); } };
+  $('export-btn').onclick = exportExcel;
+  $('sub-ab').onclick = () => switchAbSub('ab');
+  $('sub-single').onclick = () => switchAbSub('single');
+  ['a', 'b'].forEach(g => {
+    ['q', 'month', 'license', 'channel', 'grade'].forEach(k => {
+      const el = $('ab-' + g + '-' + k); if (!el) return;
+      el.addEventListener(k === 'q' ? 'input' : 'change', () => { state.ab[g][k] = el.value; if (state.view === 'compare' && state.abSub === 'ab') renderAB(); });
+    });
+  });
+  $('single-add').onclick = () => { const id = $('single-picker').value; if (!id) return; toggleSelect(id); };
+  $('focus-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { state.focusTab = b.dataset.tab; renderFocus(); } };
+  window.addEventListener('resize', () => Object.values(state.charts).forEach(c => c.resize()));
+
+  fetch('./data.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => {
+      state.data = d;
+      fillSimpleSelect($('lib-license'), distinct('license_scope'), '', '全部授权范围');
+      fillSimpleSelect($('lib-cycle'), (d.cycles || []).map(c => c.label), '', '全部周期');
+      fillSimpleSelect($('lib-grade'), gradeOptions(), '', '全部评级');
+      fillChannelSelect($('lib-channel'), '');
+      ['a', 'b'].forEach(g => {
+        fillSimpleSelect($('ab-' + g + '-month'), monthOptions(), state.ab[g].month, '全部月份');
+        fillSimpleSelect($('ab-' + g + '-license'), distinct('license_scope'), state.ab[g].license, '全部授权范围');
+        fillSimpleSelect($('ab-' + g + '-grade'), gradeOptions(), state.ab[g].grade, '全部评级');
+        fillChannelSelect($('ab-' + g + '-channel'), state.ab[g].channel);
+      });
+      $('meta-line').textContent = '数据版本 ' + (d.meta?.version ?? '—') + ' ｜ 生成于 ' + (d.meta?.generated_at ?? '—') +
+        ' ｜ 数据源 ' + (d.meta?.source_type ?? '—') + ' ｜ 缺失数据一律不补 0';
+      $('footer-line').textContent = '共 ' + d.dramas.length + ' 部剧目。缺失指标显示 —；IAA 收入/消耗无数据源，未宣称 IAA 转型成功。';
+      applyScope();
+    })
+    .catch(e => { $('meta-line').textContent = 'data.json 加载失败（' + e.message + '）。请通过本地 HTTP 服务打开：python3 -m http.server 8000'; });
+}
+
+function applyScope() {
+  const ds = state.data.dramas;
+  state.base = state.full ? [...ds] : ds.filter(d => d.drama_type === '海外ai本土剧' && (d.license_scope === '番茄独家' || d.license_scope === '非独家'));
+  const ids = new Set(state.base.map(d => d.drama_id));
+  [...state.selected].forEach(id => { if (!ids.has(id)) state.selected.delete(id); });
+  $('scope-text').innerHTML = state.full
+    ? '<b>当前口径</b><br>全量剧目（' + ds.length + ' 部）'
+    : '<b>当前口径</b><br>海外ai本土剧 · 番茄独家 / 非独家';
+  $('scope-toggle').textContent = state.full ? '恢复默认口径' : '查看全量剧目';
+  $('side-scope').textContent = state.full ? '全量剧目；缺失指标显示 —，不补 0。' : '默认锁定海外剧 + 番茄独家/非独家；缺失指标显示 —，不补 0。';
+  const dates = state.base.map(d => d.stat_date).filter(Boolean);
+  const freq = new Map(); dates.forEach(x => freq.set(x, (freq.get(x) || 0) + 1));
+  $('side-stat').textContent = freq.size ? [...freq.entries()].sort((a, b) => b[1] - a[1])[0][0] : '—';
+  $('count-pill').textContent = '当前口径 ' + state.base.length + ' / ' + ds.length + ' 部';
+  applyLib(); renderActive();
+}
+
+function switchView(name) {
+  state.view = name;
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  $('view-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === name));
+  requestAnimationFrame(() => { renderActive(); setTimeout(() => Object.values(state.charts).forEach(c => c.resize()), 30); });
+}
+function renderActive() {
+  if (!state.data) return;
+  switch (state.view) {
+    case 'overview': renderOverview(); break;
+    case 'blackhorse': renderBlackHorse(); break;
+    case 'ratings': renderRatings(); break;
+    case 'library': renderLibrary(); break;
+    case 'compare': state.abSub === 'ab' ? renderAB() : renderSingle(); break;
+    case 'focus': renderFocus(); break;
+  }
+}
+
+/* ---------------- 1 overview ---------------- */
+function renderOverview() {
+  const rows = state.base;
+  const spends = rows.map(d => num(d.iap?.total_spend)).filter(v => v !== null);
+  const rois = rows.filter(d => d.launch_status === 'launched').map(d => num(d.iap?.roi)).filter(v => v !== null);
+  $('k-total').textContent = rows.length;
+  $('k-spend').textContent = spends.length ? money(spends.reduce((a, b) => a + b, 0)) : '—';
+  $('k-roi').textContent = rois.length ? pct(rois.reduce((a, b) => a + b, 0) / rois.length) : '—';
+  $('k-black').textContent = rows.filter(d => d.operation_status === '首发黑马').length;
+  $('k-warn').textContent = rows.filter(d => WARN_STATUSES.has(d.operation_status)).length;
+
+  const cycles = CYCLE_ORDER.filter(c => rows.some(d => d.cycle === c));
+  const cycleData = cycles.map(c => rows.filter(d => d.cycle === c).length);
+  chart('chart-cycle-ov', cycles.length ? {
+    tooltip: { trigger: 'axis' }, grid: { left: 46, right: 18, top: 22, bottom: 38 },
+    xAxis: { type: 'category', data: cycles, ...axisBase }, yAxis: { type: 'value', minInterval: 1, ...axisBase },
+    series: [{ type: 'bar', barMaxWidth: 34, data: cycleData, itemStyle: { color: COLOR_A, borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', fontSize: 10, color: '#475569' } }]
+  } : emptyOpt('当前口径无周期数据'));
+
+  const chans = [['tt_native_grade', 'TT原生'], ['tt_mini_grade', 'TT小程序'], ['yt_grade', 'YT']];
+  const grades = ['S', 'A', 'B', 'C'];
+  chart('chart-channel-ov', {
+    tooltip: { trigger: 'axis' }, legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 42, right: 16, top: 20, bottom: 48 },
+    xAxis: { type: 'category', data: chans.map(c => c[1]), ...axisBase },
+    yAxis: { type: 'value', minInterval: 1, ...axisBase },
+    series: grades.map((g, i) => ({ name: g, type: 'bar', data: chans.map(c => rows.filter(d => d.channels?.[c[0]] === g).length), itemStyle: { color: ['#1D4ED8', '#60A5FA', '#F59E0B', '#CBD5E1'][i] } }))
   });
 }
 
+/* ---------------- 2 black horse ---------------- */
+function renderBlackHorse() {
+  const rows = state.base.filter(d => d.operation_status === '首发黑马' || d.operation_status === '爆款冲刺剧')
+    .sort((a, b) => (num(b.iap?.roi) ?? -1) - (num(a.iap?.roi) ?? -1));
+  $('horse-grid').innerHTML = rows.length ? rows.map(d => {
+    const horse = d.operation_status === '首发黑马';
+    return '<div class="item">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
+      '<div class="t">' + esc(d.title || '未命名') + '<div style="font-weight:400;color:#64748B;font-size:11px;margin-top:2px">' + esc(d.script_name || '—') + '</div></div>' +
+      '<span class="badge ' + (horse ? 'badge-blue' : 'badge-amber') + '">' + esc(d.operation_status) + '</span></div>' +
+      '<div class="s">授权：' + esc(d.license_scope || '—') + ' ｜ 上线天数：' + esc(d.launch_days ?? '—') + '</div>' +
+      '<div class="s">总消耗：<b>' + money(d.iap?.total_spend) + '</b> ｜ ROI0：<b>' + pct(d.iap?.roi0) + '</b> ｜ 累计ROI：<b style="color:#10B981">' + pct(d.iap?.roi) + '</b></div>' +
+      '<div class="s">运营建议：' + esc(d.operation_action || '—') + '</div>' +
+      '<div><button class="btn" data-add="' + esc(d.drama_id) + '" type="button">' + (state.selected.has(d.drama_id) ? '✓ 已加入对比' : '＋ 加入单剧对比') + '</button></div>' +
+      '</div>';
+  }).join('') : '<div class="empty">当前口径暂无首发黑马 / 爆款冲刺剧</div>';
+  $('horse-grid').onclick = e => { const b = e.target.closest('[data-add]'); if (b) toggleSelect(b.dataset.add); };
+}
+
+/* ---------------- 3 ratings ---------------- */
+function renderRatings() {
+  const rows = state.base;
+  const order = [...GRADE_ORDER.filter(g => rows.some(d => d.composite_grade === g))];
+  const data = order.map(g => ({ name: g, value: rows.filter(d => d.composite_grade === g).length }));
+  const none = rows.filter(d => !d.composite_grade).length; if (none) data.push({ name: '未评级', value: none });
+  chart('chart-grade', data.length ? {
+    tooltip: { trigger: 'item' }, legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    series: [{ type: 'pie', radius: ['38%', '66%'], center: ['50%', '44%'], label: { formatter: '{b}: {c}', fontSize: 11 }, data: data }]
+  } : emptyOpt('当前口径无评级数据'));
+
+  const rank = { 'S+': 7, 'S': 6, 'S-': 5, 'A+': 4, 'A': 3, 'A-': 2, 'B': 1, 'C': 0 };
+  let up = 0, flat = 0, down = 0;
+  rows.forEach(d => { const p = rank[d.pre_release_grade], a = rank[d.actual_release_grade]; if (p === undefined || a === undefined) return; if (a > p) up++; else if (a < p) down++; else flat++; });
+  $('grade-change-sum').textContent = '可对比 ' + (up + flat + down) + ' 部';
+  chart('chart-change', (up + flat + down) ? {
+    tooltip: { trigger: 'axis' }, grid: { left: 42, right: 18, top: 22, bottom: 36 },
+    xAxis: { type: 'category', data: ['升级', '持平', '降级'], ...axisBase }, yAxis: { type: 'value', minInterval: 1, ...axisBase },
+    series: [{ type: 'bar', barMaxWidth: 40, data: [
+      { value: up, itemStyle: { color: COLOR_WIN } }, { value: flat, itemStyle: { color: '#94A3B8' } }, { value: down, itemStyle: { color: '#F87171' } }
+    ], label: { show: true, position: 'top', fontSize: 11 } }]
+  } : emptyOpt('缺少可对比的预评级 / 实际定级'));
+
+  const cs = state.data.channel_summary || {};
+  const chans = [['tt_native', 'TT原生'], ['tt_mini', 'TT小程序'], ['yt', 'YT']];
+  let html = '<thead><tr><th>渠道</th><th class="nosort">S 标准</th><th class="nosort">A 标准</th><th class="nosort">B 标准</th><th class="nosort">C 标准</th><th class="nosort">当前口径 S/A/B/C 计数</th></tr></thead><tbody>';
+  chans.forEach(([key, label]) => {
+    const info = cs[key] || {}; const th = {};
+    (info.thresholds || []).forEach(t => { th[t.grade] = t.raw || '—'; });
+    const gc = info.grade_counts || {};
+    html += '<tr><td><b>' + label + '</b></td><td>' + esc(th.S || '—') + '</td><td>' + esc(th.A || '—') + '</td><td>' + esc(th.B || '—') + '</td><td>' + esc(th.C || '—') + '</td>' +
+      '<td>' + ['S', 'A', 'B', 'C'].map(g => g + ':' + (gc[g] ?? 0)).join(' ｜ ') + '</td></tr>';
+  });
+  $('standard-table').innerHTML = html + '</tbody>';
+}
+
+/* ---------------- 4 library ---------------- */
+function applyLib() {
+  const f = state.lib;
+  state.libRows = state.base.filter(d => {
+    if (f.license && d.license_scope !== f.license) return false;
+    if (f.cycle && d.cycle !== f.cycle) return false;
+    if (f.grade && (d.composite_grade || '未评级') !== f.grade) return false;
+    if (f.channel && d.audience_gender !== f.channel) return false;
+    if (f.q && !matchesQuery(d, f.q)) return false;
+    return true;
+  });
+}
+const LIB_COLS = [
+  { key: 'pick', label: '对比', sortable: false }, { key: 'title', label: '剧名' },
+  { key: 'script_name', label: '剧本名' }, { key: 'license_scope', label: '授权范围' },
+  { key: 'first_launch_date', label: '上线日期' }, { key: 'cycle', label: '周期' },
+  { key: 'composite_grade', label: '综合评级' }, { key: 'operation_status', label: '运营状态' },
+  { key: 'total_spend', label: '总消耗', get: d => num(d.iap?.total_spend) },
+  { key: 'roi', label: 'ROI', get: d => num(d.iap?.roi) },
+  { key: 'roi0', label: 'ROI0', get: d => num(d.iap?.roi0) },
+  { key: 'tt_native_grade', label: 'TT原生', get: d => d.channels?.tt_native_grade },
+  { key: 'yt_grade', label: 'YT', get: d => d.channels?.yt_grade }
+];
+function libCell(d, col) { return col.get ? col.get(d) : d[col.key]; }
+function renderLibrary() {
+  $('lib-count').textContent = state.libRows.length + ' / ' + state.base.length + ' 部';
+  const sorted = [...state.libRows].sort((a, b) => {
+    const col = LIB_COLS.find(c => c.key === state.libSort.key) || LIB_COLS[4];
+    const av = libCell(a, col), bv = libCell(b, col);
+    if (av === null || av === undefined) return 1; if (bv === null || bv === undefined) return -1;
+    const r = (typeof av === 'number' && typeof bv === 'number') ? av - bv : String(av).localeCompare(String(bv), 'zh');
+    return state.libSort.dir === 'asc' ? r : -r;
+  });
+  const pages = Math.max(1, Math.ceil(sorted.length / state.pageSize));
+  state.libPage = Math.min(state.libPage, pages);
+  const slice = sorted.slice((state.libPage - 1) * state.pageSize, state.libPage * state.pageSize);
+  $('lib-page').textContent = state.libPage + ' / ' + pages + ' 页';
+  let html = '<thead><tr>' + LIB_COLS.map(c => '<th data-key="' + c.key + '" class="' + (c.sortable === false ? 'nosort' : '') + '">' + esc(c.label) + (state.libSort.key === c.key ? (state.libSort.dir === 'asc' ? ' ↑' : ' ↓') : '') + '</th>').join('') + '</tr></thead><tbody>';
+  slice.forEach(d => {
+    const cells = LIB_COLS.map(c => {
+      if (c.key === 'pick') return '<td><input type="checkbox" class="cmp-box" data-id="' + esc(d.drama_id) + '" ' + (state.selected.has(d.drama_id) ? 'checked' : '') + '></td>';
+      if (c.key === 'title') return '<td><b>' + esc(short(d.title, 36)) + '</b></td>';
+      const v = libCell(d, c);
+      const text = ['total_spend'].includes(c.key) ? money(v) : (['roi', 'roi0'].includes(c.key) ? pct(v) : (v ?? '—'));
+      return '<td>' + esc(text) + '</td>';
+    }).join('');
+    html += '<tr class="row" data-id="' + esc(d.drama_id) + '">' + cells + '</tr>';
+    if (state.expanded.has(d.drama_id)) {
+      const flags = (d.quality_flags || []).map(f => esc(FLAG_LABELS[f] || f)).join('、') || '无';
+      html += '<tr><td colspan="' + LIB_COLS.length + '" style="background:#F8FAFC;white-space:normal;padding:12px;font-size:12px;color:#475569;line-height:1.8">' +
+        '<div><b>剧情简介：</b>' + esc(d.synopsis || '—') + '</div>' +
+        '<div><b>数据质量标记：</b>' + flags + '（' + esc(d.data_quality_status || '—') + '）</div>' +
+        '<div><b>触发原因：</b>' + esc(d.operation_reason || '—') + '</div>' +
+        '<div><b>运营建议：</b>' + esc(d.operation_action || '—') + '　<b>下次复核：</b>' + esc(d.next_review_date || '—') + '</div>' +
+        '</td></tr>';
+    }
+  });
+  $('lib-table').innerHTML = html + '</tbody>';
+  $('lib-table').querySelectorAll('th[data-key]').forEach(th => {
+    th.onclick = () => { const k = th.dataset.key; if (k === 'pick') return; state.libSort = { key: k, dir: state.libSort.key === k && state.libSort.dir === 'asc' ? 'desc' : 'asc' }; renderLibrary(); };
+  });
+  $('lib-table').querySelectorAll('tr.row').forEach(tr => {
+    tr.onclick = e => {
+      if (e.target.closest('.cmp-box')) return;
+      const id = tr.dataset.id; if (state.expanded.has(id)) state.expanded.delete(id); else state.expanded.add(id); renderLibrary();
+    };
+  });
+  $('lib-table').querySelectorAll('.cmp-box').forEach(box => {
+    box.onchange = () => { if (box.checked && !state.selected.has(box.dataset.id) && state.selected.size >= 5) { box.checked = false; toast('最多同时对比 5 部剧'); return; } if (box.checked) state.selected.add(box.dataset.id); else state.selected.delete(box.dataset.id); if (state.view === 'compare' && state.abSub === 'single') renderSingle(); };
+  });
+}
 function exportExcel() {
   if (typeof XLSX === 'undefined') { toast('SheetJS 未加载，无法导出'); return; }
-  const data = state.rows.map(d=>({
-    '剧名':d.title,'剧本名':d.script_name,'剧目类型':d.drama_type,'授权范围':d.license_scope,
-    '首发上线日期':d.first_launch_date,'上线周期':d.cycle,'综合发行评级':d.composite_grade,
-    '运营状态':d.operation_status,'总消耗':num(d.iap?.total_spend),'累计ROI':num(d.iap?.roi),
-    'ROI0':num(d.iap?.roi0),'ROI3':num(d.iap?.roi3),'ROI7':num(d.iap?.roi7),
-    'TT原生评级':d.channels?.tt_native_grade,'TT小程序评级':d.channels?.tt_mini_grade,'YT评级':d.channels?.yt_grade,
-    '剧情简介':d.synopsis,'运营建议':d.operation_action,'下次复核':d.next_review_date
+  const rows = state.libRows.map(d => ({
+    '剧名': d.title, '剧本名': d.script_name, '剧目类型': d.drama_type, '授权范围': d.license_scope,
+    '首发上线日期': d.first_launch_date, '上线周期': d.cycle, '综合发行评级': d.composite_grade,
+    '预评级': d.pre_release_grade, '实际定级': d.actual_release_grade,
+    '运营状态': d.operation_status, '总消耗': num(d.iap?.total_spend), '累计ROI': num(d.iap?.roi),
+    'ROI0': num(d.iap?.roi0), 'ROI3': num(d.iap?.roi3), 'ROI7': num(d.iap?.roi7),
+    'TT原生评级': d.channels?.tt_native_grade, 'TT小程序评级': d.channels?.tt_mini_grade, 'YT评级': d.channels?.yt_grade,
+    '剧情简介': d.synopsis, '运营建议': d.operation_action, '下次复核': d.next_review_date,
+    '数据质量': d.data_quality_status, '质量标记': (d.quality_flags || []).join('、')
   }));
-  const ws = XLSX.utils.json_to_sheet(data, {defval:null});
+  const ws = XLSX.utils.json_to_sheet(rows, { defval: null });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '筛选结果');
   XLSX.writeFile(wb, '短剧运营筛选结果.xlsx');
 }
 
-bindCompareClicks('black-list');
-bindCompareClicks('alert-list');
+/* ---------------- 5 compare ---------------- */
+function switchAbSub(sub) {
+  state.abSub = sub;
+  $('compare-ab').style.display = sub === 'ab' ? '' : 'none';
+  $('compare-single').style.display = sub === 'single' ? '' : 'none';
+  $('sub-ab').classList.toggle('active', sub === 'ab');
+  $('sub-single').classList.toggle('active', sub === 'single');
+  requestAnimationFrame(() => { if (sub === 'ab') renderAB(); else renderSingle(); setTimeout(() => Object.values(state.charts).forEach(c => c.resize()), 30); });
+}
+function cohortRows(g) {
+  const f = state.ab[g];
+  return state.base.filter(d => {
+    if (f.month && (d.first_launch_date || '').slice(0, 7) !== f.month) return false;
+    if (f.license && d.license_scope !== f.license) return false;
+    if (f.channel && d.audience_gender !== f.channel) return false;
+    if (f.grade && (d.composite_grade || '未评级') !== f.grade) return false;
+    if (f.q && !matchesQuery(d, f.q)) return false;
+    return true;
+  });
+}
+function saRate(rows) { return ratioNum(rows.length, rows.filter(d => SA_GRADES.has(d.composite_grade)).length); }
+function channelSARate(rows, key) {
+  const graded = rows.filter(d => d.channels?.[key]);
+  return ratioNum(graded.length, graded.filter(d => ['S', 'A'].includes(d.channels[key])).length);
+}
+const AB_METRICS = [
+  { label: '剧目数量', get: rs => rs.length, fmt: v => v === null ? '—' : String(v) },
+  { label: '已评级数', get: rs => rs.filter(d => d.composite_grade).length, fmt: v => v === null ? '—' : String(v) },
+  { label: 'S+A 级占比', get: saRate, fmt: pct },
+  { label: 'IAP 达标率', get: rs => ratioNum(rs.length, rs.filter(d => d.iap?.result === '达标').length), fmt: pct },
+  { label: 'TT原生 S/A 占比', get: rs => channelSARate(rs, 'tt_native_grade'), fmt: pct },
+  { label: '平均累计消耗', get: rs => avgNum(rs.map(d => num(d.iap?.total_spend))), fmt: money },
+  { label: '平均 ROI', get: rs => avgNum(rs.map(d => num(d.iap?.roi))), fmt: pct },
+  { label: '平均 ROI0', get: rs => avgNum(rs.map(d => num(d.iap?.roi0))), fmt: pct },
+  { label: '平均观看时长', get: rs => avgNum(rs.map(d => num(d.iap?.avg_watch_min))), fmt: fmtWatch }
+];
+function renderAB() {
+  const ra = cohortRows('a'), rb = cohortRows('b');
+  $('ab-a-count').textContent = ra.length; $('ab-b-count').textContent = rb.length;
+  const metrics = AB_METRICS.map(m => { const a = m.get(ra), b = m.get(rb); return { ...m, a, b, win: cmpNum(a, b) }; });
+  let html = '<thead><tr><th>指标</th><th style="color:#2563EB">🟦 A组</th><th style="color:#B45309">🟧 B组</th></tr></thead><tbody>';
+  metrics.forEach(m => {
+    const aTxt = m.fmt(m.a), bTxt = m.fmt(m.b);
+    const aCell = m.win === 0 ? '<span class="tie">=</span>' : (m.win > 0 ? '<span class="win">🏆 ' + esc(aTxt) + '</span>' : esc(aTxt));
+    const bCell = m.win === 0 ? '<span class="tie">=</span>' : (m.win < 0 ? '<span class="win">🏆 ' + esc(bTxt) + '</span>' : esc(bTxt));
+    html += '<tr><td>' + esc(m.label) + '</td><td>' + aCell + '</td><td>' + bCell + '</td></tr>';
+  });
+  $('ab-table').innerHTML = html + '</tbody>';
+  const aw = metrics.filter(m => m.win > 0).length, bw = metrics.filter(m => m.win < 0).length;
+  let diag = '';
+  if (aw === bw) diag = '<h4>🤝 两组综合持平（A : B 胜出指标数 ' + aw + ' : ' + bw + '）</h4>';
+  else diag = '<h4>🏆 ' + (aw > bw ? 'A' : 'B') + ' 组综合占优（A : B 胜出指标数 ' + aw + ' : ' + bw + '）</h4>';
+  const wins = metrics.filter(m => m.win !== 0);
+  diag += '<ul>' + (wins.length ? wins.map(m => '<li><b>' + esc(m.label) + '</b>：' + (m.win > 0 ? 'A 组' : 'B 组') + ' ' + esc(m.fmt(m.win > 0 ? m.a : m.b)) + ' 优于 ' + esc(m.fmt(m.win > 0 ? m.b : m.a)) + '</li>').join('') : '<li>所有指标均持平</li>') + '</ul>';
+  const hi = Math.max(ra.length, rb.length), lo = Math.min(ra.length, rb.length);
+  if (lo === 0 || hi / lo > 2) diag += '<div class="warn">⚠️ 两组样本量差异较大，均值类指标可能受小样本影响（A ' + ra.length + ' 部 / B ' + rb.length + ' 部）</div>';
+  $('ab-diag').innerHTML = diag;
+
+  const order = [...GRADE_ORDER.filter(g => ra.some(d => d.composite_grade === g) || rb.some(d => d.composite_grade === g))];
+  const countGrade = (rs, g) => g === '未评级' ? rs.filter(d => !d.composite_grade).length : rs.filter(d => d.composite_grade === g).length;
+  const grades = [...order, '未评级'];
+  chart('chart-ab-grade', {
+    tooltip: { trigger: 'axis' }, legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 42, right: 16, top: 20, bottom: 48 },
+    xAxis: { type: 'category', data: grades, ...axisBase }, yAxis: { type: 'value', minInterval: 1, ...axisBase },
+    series: [{ name: 'A 组', type: 'bar', data: grades.map(g => countGrade(ra, g)), itemStyle: { color: COLOR_A } },
+             { name: 'B 组', type: 'bar', data: grades.map(g => countGrade(rb, g)), itemStyle: { color: COLOR_B } }]
+  });
+  const perfCats = ['IAP 达标率', 'TT原生 S/A', 'TT小程序 S/A', 'YT S/A'];
+  const perf = rs => [pct100(ratioNum(rs.length, rs.filter(d => d.iap?.result === '达标').length)),
+    pct100(channelSARate(rs, 'tt_native_grade')), pct100(channelSARate(rs, 'tt_mini_grade')), pct100(channelSARate(rs, 'yt_grade'))];
+  chart('chart-ab-perf', {
+    tooltip: { trigger: 'axis', valueFormatter: v => v === null ? '—' : v + '%' }, legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 44, right: 16, top: 20, bottom: 48 },
+    xAxis: { type: 'category', data: perfCats, ...axisBase },
+    yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: '#64748B', fontSize: 11 }, splitLine: { lineStyle: { color: '#F1F5F9' } } },
+    series: [{ name: 'A 组', type: 'bar', data: perf(ra), itemStyle: { color: COLOR_A } },
+             { name: 'B 组', type: 'bar', data: perf(rb), itemStyle: { color: COLOR_B } }]
+  });
+}
+function toggleSelect(id) {
+  if (state.selected.has(id)) state.selected.delete(id);
+  else if (state.selected.size >= 5) { toast('最多同时对比 5 部剧'); return; }
+  else state.selected.add(id);
+  if (state.view === 'blackhorse') renderBlackHorse();
+  if (state.view === 'library') renderLibrary();
+  if (state.view === 'compare' && state.abSub === 'single') renderSingle();
+}
+function selectedRows() { return [...state.selected].map(id => state.base.find(d => d.drama_id === id)).filter(Boolean); }
+function renderSingle() {
+  const picked = selectedRows();
+  $('single-hint').textContent = '已选 ' + picked.length + ' / 5 部';
+  const options = [...state.base].sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  $('single-picker').innerHTML = '<option value="">请选择剧目…</option>' + options.map(d => '<option value="' + esc(d.drama_id) + '">' + esc(short(d.title, 46)) + (d.script_name ? '（' + esc(short(d.script_name, 14)) + '）' : '') + '</option>').join('');
+  $('single-chips').innerHTML = picked.length ? picked.map(d => '<span class="badge badge-blue" style="font-size:12px;padding:5px 9px">' + esc(short(d.title, 32)) + ' <button data-remove="' + esc(d.drama_id) + '" style="border:0;background:none;cursor:pointer;color:#64748B">×</button></span>').join('') : '<span class="note">尚未选择剧目，可从剧集库勾选或在此添加。</span>';
+  $('single-chips').onclick = e => { const b = e.target.closest('[data-remove]'); if (b) toggleSelect(b.dataset.remove); };
+  if (picked.length < 2) { chart('chart-roi-single', emptyOpt('请至少选择 2 部剧（当前 ' + picked.length + ' 部）')); return; }
+  const colors = [COLOR_A, COLOR_B, '#7C3AED', '#0EA5E9', '#DB2777'];
+  chart('chart-roi-single', {
+    tooltip: { trigger: 'axis', valueFormatter: v => v === null ? '—' : pct(v) }, legend: { bottom: 0, textStyle: { fontSize: 10 } },
+    grid: { left: 56, right: 20, top: 24, bottom: 62 },
+    xAxis: { type: 'category', data: ['ROI0', 'ROI3', 'ROI7', '累计ROI'], ...axisBase },
+    yAxis: { type: 'value', axisLabel: { formatter: v => (v * 100).toFixed(0) + '%', color: '#64748B', fontSize: 11 }, splitLine: { lineStyle: { color: '#F1F5F9' } } },
+    series: picked.map((d, i) => ({ name: short(d.title, 22), type: 'line', smooth: true, symbolSize: 7, connectNulls: true,
+      data: ['roi0', 'roi3', 'roi7', 'roi'].map(f => num(d.iap?.[f])), itemStyle: { color: colors[i % colors.length] }, lineStyle: { width: 2 } }))
+  });
+}
+
+/* ---------------- 6 focus ---------------- */
+function renderFocus() {
+  const rows = state.base.filter(d => d.operation_tags?.includes(state.focusTab) || d.operation_status === state.focusTab);
+  $('focus-tabs').innerHTML = FOCUS_TABS.map(t => '<button class="tab ' + (state.focusTab === t ? 'active' : '') + '" data-tab="' + esc(t) + '" type="button">' + esc(t) + ' ' + state.base.filter(d => d.operation_tags?.includes(t) || d.operation_status === t).length + '</button>').join('');
+  $('focus-list').innerHTML = rows.length ? '<div class="grid g2">' + rows.map(d => {
+    const flags = (d.quality_flags || []).map(f => esc(FLAG_LABELS[f] || f)).join('、') || '无';
+    return '<div class="item">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
+      '<div class="t">' + esc(d.title || '未命名') + '<div style="font-weight:400;color:#64748B;font-size:11px;margin-top:2px">' + esc(d.script_name || '—') + '</div></div>' +
+      '<span class="badge badge-amber">' + esc(d.operation_status || '—') + '</span></div>' +
+      '<div class="s"><b>触发原因：</b>' + esc(d.operation_reason || '—') + '</div>' +
+      '<div class="s"><b>当前指标：</b>周期 ' + esc(d.cycle || '—') + ' ｜ 消耗 ' + money(d.iap?.total_spend) + ' ｜ ROI ' + pct(d.iap?.roi) + ' ｜ 综合评级 ' + esc(d.composite_grade || '—') + ' ｜ 质量 ' + esc(d.data_quality_status || '—') + '</div>' +
+      '<div class="s"><b>数据标记：</b>' + flags + '</div>' +
+      '<div class="s"><b>下次复核日期：</b>' + esc(d.next_review_date || '—') + '</div>' +
+      '</div>';
+  }).join('') + '</div>' : '<div class="empty">该分类暂无剧目</div>';
+}
+
 init();
 </script>
 </body>
