@@ -81,7 +81,7 @@ def build_card(data: dict[str, Any], dashboard_url: str) -> dict[str, Any]:
 
     def drama_line(d: dict[str, Any]) -> str:
         iap = d.get("iap") or {}
-        suffix = f"ROI {_fmt(_num(iap.get('roi')), 2)}" if _num(iap.get("roi")) is not None else "ROI —"
+        suffix = f"ROI {_fmt(_num(iap.get('roi')), 2, percent=True)}" if _num(iap.get("roi")) is not None else "ROI —"
         return f"• {d.get('title') or d.get('drama_id')}｜{d.get('cycle') or '周期未知'}｜{suffix}"
 
     elements: list[dict[str, Any]] = [

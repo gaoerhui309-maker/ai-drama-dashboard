@@ -67,7 +67,7 @@ def main() -> int:
         if not dashboard_url:
             print("缺少 DASHBOARD_URL：请在 .env 中配置看板公开地址后再播报。")
             return 2
-        card = build_card(data, dashboard_url)
+        card = build_card(dashboard_payload, dashboard_url)
         if args.notify_dry_run:
             print(json.dumps(card, ensure_ascii=False, indent=2))
             print("（dry-run：未发送任何消息）")

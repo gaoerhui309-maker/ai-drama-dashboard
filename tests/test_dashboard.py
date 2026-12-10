@@ -48,8 +48,11 @@ def test_notifier_filters_overseas_and_builds_card():
     assert any("首发黑马榜" in json.dumps(e, ensure_ascii=False) for e in elements)
 
 
-def test_load_env_ignores_comments_and_quotes(tmp_path: Path):
-    env_file = tmp_path / ".env"
-    env_file.write_text('# comment\nWB_TEST_FOO_9A7B="bar"\nEMPTY=\nWB_TEST_BAZ_9A7B=baz\n', encoding="utf-8")
-    parsed = load_env(env_file)
-    assert parsed == {"WB_TEST_FOO_9A7B": "bar", "WB_TEST_BAZ_9A7B": "baz"}
+def test_load_env_ignores_comments_and_quotes():
+    env_file = Path(__file__).parent / "_env_test.tmp"
+    try:
+        env_file.write_text('# comment\nWB_TEST_FOO_9A7B="bar"\nEMPTY=\nWB_TEST_BAZ_9A7B=baz\n', encoding="utf-8")
+        parsed = load_env(env_file)
+        assert parsed == {"WB_TEST_FOO_9A7B": "bar", "WB_TEST_BAZ_9A7B": "baz"}
+    finally:
+        env_file.unlink(missing_ok=True)
