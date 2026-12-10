@@ -1,0 +1,417 @@
+# =============================================================================
+# 数据字段映射配置（第一阶段 / 本地 Excel）
+# -----------------------------------------------------------------------------
+# 规则：
+#   1. 每一列必须声明：原始工作表、原始列位置、原始字段名称、标准字段名称、映射状态。
+#   2. mapping_status 取值：
+#      - MAPPED   : 表头明确，或经跨表交叉验证确认含义。
+#      - DERIVED  : 源表有表头但数据列为空，由本引擎计算生成。
+#      - UNMAPPED : 无法确定含义，禁止猜测，不参与标准模型。
+#   3. UNMAPPED 列保留在原样数据中供人工确认，但不写入 standard model。
+#   4. 多级表头使用 header_path 数组，按第1/2/3行顺序记录。
+# =============================================================================
+
+version: "1.0-phase1"
+generated_for: "全渠道短剧运营决策系统 - 数据底座"
+source_file: "input/数据总表.xlsx"
+note: "本配置不含任何飞书凭据或生产数据。"
+
+# -----------------------------------------------------------------------------
+# 各工作表读取参数
+# -----------------------------------------------------------------------------
+sheets:
+  海外ai本土剧:
+    header_rows: [1, 2, 3]      # 三级表头
+    data_start_row: 4
+    data_end_row: 211
+    observed_rows: 208
+    stat_date_column: A
+    stat_date_value: "2026-12-09"
+  国内ai仿真剧:
+    header_rows: [1, 2, 3]      # 三级表头（渠道部分）
+    data_start_row: 4
+    data_end_row: 727
+    observed_rows: 724
+    stat_date_column: A
+    stat_date_value: "2026-12-11"
+  国内真人剧:
+    header_rows: [1, 2, 3]      # 三级表头（渠道部分）
+    data_start_row: 4
+    data_end_row: 466
+    observed_rows: 463
+    stat_date_column: A
+    stat_date_value: null       # 统计日期列为空 —— 缺失，不猜测
+  发行总表:
+    header_rows: []             # 第一行为空，第二行起为数据，无标准字段名
+    data_start_row: 2
+    data_end_row: 2087
+    observed_rows: 2085
+    stat_date_column: null
+    stat_date_value: null
+  重复剧集更新:
+    header_rows: []
+    data_start_row: null
+    data_end_row: null
+    observed_rows: 0            # 该表为空（1x1 且 A1 为空）—— 历史改名映射暂无数据源
+  分渠道播放分级标准:
+    header_rows: [1, 2, 3]
+    data_start_row: 4
+    data_end_row: 13
+    observed_rows: 10
+    stat_date_column: null
+    stat_date_value: null
+
+# -----------------------------------------------------------------------------
+# 字段映射明细
+# -----------------------------------------------------------------------------
+fields:
+
+  # ======================= 海外ai本土剧 =======================
+  - sheet: 海外ai本土剧
+    column_index: 1
+    column_letter: A
+    header_path: ["统计日期"]
+    original_name: "统计日期"
+    standard_field: stat_date
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "该表全部 208 行统计日期均为 2026-12-09。"
+
+  - sheet: 海外ai本土剧
+    column_index: 2
+    column_letter: B
+    header_path: ["海外计划上线剧名"]
+    original_name: "海外计划上线剧名"
+    standard_field: title_overseas_plan
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "与发行总表 A 列逐行一致（208/208），可作为跨表主键候选。"
+
+  - sheet: 海外ai本土剧
+    column_index: 3
+    column_letter: C
+    header_path: ["剧本名"]
+    original_name: "剧本名"
+    standard_field: script_name
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 4
+    column_letter: D
+    header_path: ["剧目类型"]
+    original_name: "剧目类型"
+    standard_field: drama_type
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 5
+    column_letter: E
+    header_path: ["授权范围"]
+    original_name: "授权范围"
+    standard_field: license_scope
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "取值：非独家 / 番茄独家 / 双独家。IAA 与商务判断必须依赖此字段。"
+
+  - sheet: 海外ai本土剧
+    column_index: 6
+    column_letter: F
+    header_path: ["卡点集"]
+    original_name: "卡点集"
+    standard_field: paywall_point
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 7
+    column_letter: G
+    header_path: ["剧目标签"]
+    original_name: "剧目标签"
+    standard_field: drama_tags
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 8
+    column_letter: H
+    header_path: ["首发上线日期"]
+    original_name: "首发上线日期"
+    standard_field: first_launch_date
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "存在上线日期晚于统计日期的记录，须标记为未上线。"
+
+  - sheet: 海外ai本土剧
+    column_index: 9
+    column_letter: I
+    header_path: ["上线天数"]
+    original_name: "上线天数"
+    standard_field: launch_days
+    mapping_status: DERIVED
+    mapping_basis: empty_source_column
+    notes: "源列仅有表头无数据，由 stat_date - first_launch_date 计算。"
+
+  - sheet: 海外ai本土剧
+    column_index: 10
+    column_letter: J
+    header_path: ["IAA日期"]
+    original_name: "IAA日期"
+    standard_field: iaa_date
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 11
+    column_letter: K
+    header_path: ["IAA天数"]
+    original_name: "IAA天数"
+    standard_field: iaa_days
+    mapping_status: DERIVED
+    mapping_basis: empty_source_column
+    notes: "源列仅有表头无数据，由 stat_date - iaa_date 计算。"
+
+  - sheet: 海外ai本土剧
+    column_index: 12
+    column_letter: L
+    header_path: ["IAP（周一、周三、周五更）11.17", "投放时间（发布时间）"]
+    original_name: "投放时间（发布时间）"
+    standard_field: iap_publish_date
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 13
+    column_letter: M
+    header_path: ["IAP（周一、周三、周五更）11.17", "播放量"]
+    original_name: "播放量"
+    standard_field: iap_views
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 14
+    column_letter: N
+    header_path: ["IAP（周一、周三、周五更）11.17", "均看时长(分)"]
+    original_name: "均看时长(分)"
+    standard_field: iap_avg_watch_min
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 15
+    column_letter: O
+    header_path: ["IAP（周一、周三、周五更）11.17", "总收入"]
+    original_name: "总收入"
+    standard_field: iap_total_revenue_raw
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "混合格式：$500+ / $1500+ / 0 / / 。原始串保留，解析值另存 iap_total_revenue。"
+
+  - sheet: 海外ai本土剧
+    column_index: 16
+    column_letter: P
+    header_path: ["IAP（周一、周三、周五更）11.17", "总消耗"]
+    original_name: "总消耗"
+    standard_field: iap_total_spend
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 17
+    column_letter: Q
+    header_path: ["IAP（周一、周三、周五更）11.17", "CPI"]
+    original_name: "CPI"
+    standard_field: iap_cpi
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "存在 '—' 占位。"
+
+  - sheet: 海外ai本土剧
+    column_index: 18
+    column_letter: R
+    header_path: ["IAP（周一、周三、周五更）11.17", "ROI"]
+    original_name: "ROI"
+    standard_field: iap_roi
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "小数比率格式（0.8295 = 82.95%），统一为 ratio。"
+
+  - sheet: 海外ai本土剧
+    column_index: 19
+    column_letter: S
+    header_path: ["IAP（周一、周三、周五更）11.17", "ROI0"]
+    original_name: "ROI0"
+    standard_field: iap_roi0
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 20
+    column_letter: T
+    header_path: ["IAP（周一、周三、周五更）11.17", "ROI3"]
+    original_name: "ROI3"
+    standard_field: iap_roi3
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 21
+    column_letter: U
+    header_path: ["IAP（周一、周三、周五更）11.17", "ROI7"]
+    original_name: "ROI7"
+    standard_field: iap_roi7
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 22
+    column_letter: V
+    header_path: ["实际发行定级"]
+    original_name: "实际发行定级"
+    standard_field: actual_release_grade
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "与发行总表 N 列在 121/121 非空记录上完全一致。"
+
+  - sheet: 海外ai本土剧
+    column_index: 23
+    column_letter: W
+    header_path: ["发行预评级"]
+    original_name: "发行预评级"
+    standard_field: pre_release_grade
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "与发行总表 M 列在 103/103 非空记录上完全一致。"
+
+  - sheet: 海外ai本土剧
+    column_index: 24
+    column_letter: X
+    header_path: ["IAA（周四更）", "TT小程序", "播放量"]
+    original_name: "TT小程序播放量"
+    standard_field: iaa_tt_mini_views
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 25
+    column_letter: Y
+    header_path: ["IAA测试数据", "播放量"]
+    original_name: "IAA测试数据播放量"
+    standard_field: iaa_test_views
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 26
+    column_letter: Z
+    header_path: ["TT端原生11.30", "有效播放量"]
+    original_name: "TT端原生有效播放量"
+    standard_field: tt_native_valid_views
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 27
+    column_letter: AA
+    header_path: ["自然流（周四更）", "YT(25/1/1-26/11/29)", "有效播放量"]
+    original_name: "YT有效播放量"
+    standard_field: yt_valid_views
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+
+  - sheet: 海外ai本土剧
+    column_index: 28
+    column_letter: AB
+    header_path: ["自然流（周四更）", "YT(25/1/1-26/11/29)", "均看时长(分)"]
+    original_name: "YT均看时长(分)"
+    standard_field: yt_avg_watch_min
+    mapping_status: MAPPED
+    mapping_basis: exact_header
+    notes: "混有 '23:44:00' 时长格式与 Excel 时间序列小数（0.669444=16.07 分钟）。清洗时按 mm:ss 解析，并对 <=2 的非整数小数 ×24；iap_avg_watch_min 的小数是真实分钟，不做此转换。"
+
+  # ======================= 国内ai仿真剧 =======================
+  - {sheet: 国内ai仿真剧, column_index: 1, column_letter: A, header_path: ["统计日期"], original_name: "统计日期", standard_field: stat_date, mapping_status: MAPPED, mapping_basis: exact_header, notes: "全部 724 行为 2026-12-11。"}
+  - {sheet: 国内ai仿真剧, column_index: 2, column_letter: B, header_path: ["上线剧名"], original_name: "上线剧名", standard_field: title_operational, mapping_status: MAPPED, mapping_basis: exact_header, notes: "与发行总表 A 列 724/724 一致。"}
+  - {sheet: 国内ai仿真剧, column_index: 3, column_letter: C, header_path: ["剧本名"], original_name: "剧本名", standard_field: script_name, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内ai仿真剧, column_index: 4, column_letter: D, header_path: ["首发上线日期"], original_name: "首发上线日期", standard_field: first_launch_date, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内ai仿真剧, column_index: 5, column_letter: E, header_path: ["实际发行日期"], original_name: "实际发行日期", standard_field: actual_release_date, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源列仅有表头无数据。"}
+  - {sheet: 国内ai仿真剧, column_index: 6, column_letter: F, header_path: ["IAA日期"], original_name: "IAA日期", standard_field: iaa_date, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内ai仿真剧, column_index: 7, column_letter: G, header_path: ["上线天数"], original_name: "上线天数", standard_field: launch_days, mapping_status: DERIVED, mapping_basis: empty_source_column}
+  - {sheet: 国内ai仿真剧, column_index: 8, column_letter: H, header_path: ["IAA天数"], original_name: "IAA天数", standard_field: iaa_days, mapping_status: DERIVED, mapping_basis: empty_source_column}
+  - {sheet: 国内ai仿真剧, column_index: 9, column_letter: I, header_path: ["IAA", "TT小程序", "播放量"], original_name: "TT小程序播放量", standard_field: iaa_tt_mini_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空，仅表头。"}
+  - {sheet: 国内ai仿真剧, column_index: 10, column_letter: J, header_path: ["IAA测试数据", "播放量"], original_name: "IAA测试数据播放量", standard_field: iaa_test_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内ai仿真剧, column_index: 11, column_letter: K, header_path: ["TT端原生", "有效播放量"], original_name: "TT端原生有效播放量", standard_field: tt_native_valid_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内ai仿真剧, column_index: 12, column_letter: L, header_path: ["自然流", "YT(25/1/1-26/11/29)", "有效播放量"], original_name: "YT有效播放量", standard_field: yt_valid_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内ai仿真剧, column_index: 13, column_letter: M, header_path: ["自然流", "YT(25/1/1-26/11/29)", "均看时长(分)"], original_name: "YT均看时长(分)", standard_field: yt_avg_watch_min, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内ai仿真剧, column_index: 14, column_letter: N, header_path: ["实际发行定级(新)"], original_name: "实际发行定级(新)", standard_field: actual_release_grade, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区仅有表头无数据。"}
+  - {sheet: 国内ai仿真剧, column_index: 15, column_letter: O, header_path: ["发行预评级"], original_name: "发行预评级", standard_field: pre_release_grade, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区仅有表头无数据。"}
+  - {sheet: 国内ai仿真剧, column_index: 16, column_letter: P, header_path: ["剧目类型"], original_name: "剧目类型", standard_field: drama_type, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内ai仿真剧, column_index: 17, column_letter: Q, header_path: ["授权范围"], original_name: "授权范围", standard_field: license_scope, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内ai仿真剧, column_index: 18, column_letter: R, header_path: ["版权所属"], original_name: "版权所属", standard_field: copyright_owner, mapping_status: MAPPED, mapping_basis: exact_header}
+
+  # ======================= 国内真人剧 =======================
+  - {sheet: 国内真人剧, column_index: 1, column_letter: A, header_path: ["统计日期"], original_name: "统计日期", standard_field: stat_date, mapping_status: MAPPED, mapping_basis: exact_header, notes: "表头存在但全部数据行为空；该表缺少统计日期。"}
+  - {sheet: 国内真人剧, column_index: 2, column_letter: B, header_path: ["上线剧名"], original_name: "上线剧名", standard_field: title_operational, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 3, column_letter: C, header_path: ["实际上线剧名"], original_name: "实际上线剧名", standard_field: title_actual, mapping_status: MAPPED, mapping_basis: exact_header, notes: "表头存在但数据区全空。"
+  }
+  - {sheet: 国内真人剧, column_index: 4, column_letter: D, header_path: ["剧本名"], original_name: "剧本名", standard_field: script_name, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 5, column_letter: E, header_path: ["首发上线日期"], original_name: "首发上线日期", standard_field: first_launch_date, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 6, column_letter: F, header_path: ["IAA日期"], original_name: "IAA日期", standard_field: iaa_date, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 7, column_letter: G, header_path: ["上线天数"], original_name: "上线天数", standard_field: launch_days, mapping_status: DERIVED, mapping_basis: empty_source_column}
+  - {sheet: 国内真人剧, column_index: 8, column_letter: H, header_path: ["IAA天数"], original_name: "IAA天数", standard_field: iaa_days, mapping_status: DERIVED, mapping_basis: empty_source_column}
+  - {sheet: 国内真人剧, column_index: 9, column_letter: I, header_path: ["IAA", "TT小程序", "播放量"], original_name: "TT小程序播放量", standard_field: iaa_tt_mini_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内真人剧, column_index: 10, column_letter: J, header_path: ["IAA测试数据", "播放量"], original_name: "IAA测试数据播放量", standard_field: iaa_test_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内真人剧, column_index: 11, column_letter: K, header_path: ["TT端原生", "有效播放量"], original_name: "TT端原生有效播放量", standard_field: tt_native_valid_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内真人剧, column_index: 12, column_letter: L, header_path: ["自然流", "YT(25/1/1-26/11/29)", "有效播放量"], original_name: "YT有效播放量", standard_field: yt_valid_views, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区几乎全空。"}
+  - {sheet: 国内真人剧, column_index: 13, column_letter: M, header_path: ["自然流", "YT(25/1/1-26/11/29)", "均看时长(分)"], original_name: "YT均看时长(分)", standard_field: yt_avg_watch_min, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 14, column_letter: N, header_path: ["实际发行定级(新)"], original_name: "实际发行定级(新)", standard_field: actual_release_grade, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区仅有表头无数据。"}
+  - {sheet: 国内真人剧, column_index: 15, column_letter: O, header_path: ["发行预评级"], original_name: "发行预评级", standard_field: pre_release_grade, mapping_status: MAPPED, mapping_basis: exact_header, notes: "源数据区仅有表头无数据。"}
+  - {sheet: 国内真人剧, column_index: 16, column_letter: P, header_path: ["剧目类型"], original_name: "剧目类型", standard_field: drama_type, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 17, column_letter: Q, header_path: ["授权范围"], original_name: "授权范围", standard_field: license_scope, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 国内真人剧, column_index: 18, column_letter: R, header_path: ["版权所属"], original_name: "版权所属", standard_field: copyright_owner, mapping_status: MAPPED, mapping_basis: exact_header}
+
+  # ======================= 发行总表（无表头，含义经跨表验证） =======================
+  - {sheet: 发行总表, column_index: 1, column_letter: A, header_path: [], original_name: "(无表头)第1列", standard_field: title_operational, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与海外表 B 列 208/208、仿真剧 B 列 724/724 完全一致。"}
+  - {sheet: 发行总表, column_index: 2, column_letter: B, header_path: [], original_name: "(无表头)第2列", standard_field: script_name, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与海外表 C 列、仿真剧 C 列一致。"}
+  - {sheet: 发行总表, column_index: 3, column_letter: C, header_path: [], original_name: "(无表头)第3列", standard_field: drama_type, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "取值仅为三类剧目类型。"}
+  - {sheet: 发行总表, column_index: 4, column_letter: D, header_path: [], original_name: "(无表头)第4列", standard_field: license_scope, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与海外表 E 列、仿真剧 Q 列一致。"}
+  - {sheet: 发行总表, column_index: 5, column_letter: E, header_path: [], original_name: "(无表头)第5列", standard_field: copyright_owner, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与仿真剧 R 列一致（刚刚好/遥望/必看等）。"}
+  - {sheet: 发行总表, column_index: 6, column_letter: F, header_path: [], original_name: "(无表头)第6列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "日期值（如 2026-10-08），早于首发上线日期；疑似立项/制作/交付日期，无法确认，禁止猜测。"}
+  - {sheet: 发行总表, column_index: 7, column_letter: G, header_path: [], original_name: "(无表头)第7列", standard_field: first_launch_date, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与仿真剧 D 列(首发上线日期)逐行一致。"}
+  - {sheet: 发行总表, column_index: 8, column_letter: H, header_path: [], original_name: "(无表头)第8列", standard_field: iaa_date, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与仿真剧 F 列、海外表 J 列(IAA日期)一致；不等于“实际发行日期”。"}
+  - {sheet: 发行总表, column_index: 9, column_letter: I, header_path: [], original_name: "(无表头)第9列", standard_field: approval_status, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "取值：已过审 / 审核中 / 复核中。"}
+  - {sheet: 发行总表, column_index: 10, column_letter: J, header_path: [], original_name: "(无表头)第10列", standard_field: online_status, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "取值：已上线 / 抖音版本已下架 / 红果、抖音均已下架。"}
+  - {sheet: 发行总表, column_index: 11, column_letter: K, header_path: [], original_name: "(无表头)第11列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "全部非空值均为“是”，无表头，无法确定是何标志位。"}
+  - {sheet: 发行总表, column_index: 12, column_letter: L, header_path: [], original_name: "(无表头)第12列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "评级值（A/S/B/S+/A-），与 M、N 两列均不一致；疑似剧本/制作端评级，无法确认。"}
+  - {sheet: 发行总表, column_index: 13, column_letter: M, header_path: [], original_name: "(无表头)第13列", standard_field: pre_release_grade, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与海外表 W 列(发行预评级) 103/103 完全一致。"}
+  - {sheet: 发行总表, column_index: 14, column_letter: N, header_path: [], original_name: "(无表头)第14列", standard_field: actual_release_grade, mapping_status: MAPPED, mapping_basis: cross_sheet_exact_match, notes: "与海外表 V 列(实际发行定级) 121/121 完全一致。"}
+  - {sheet: 发行总表, column_index: 15, column_letter: O, header_path: [], original_name: "(无表头)第15列", standard_field: release_channels, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "逗号分隔：TT端 / YT油管 / TT小程序。"}
+  - {sheet: 发行总表, column_index: 16, column_letter: P, header_path: [], original_name: "(无表头)第16列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "整列为空，无表头。"}
+  - {sheet: 发行总表, column_index: 17, column_letter: Q, header_path: [], original_name: "(无表头)第17列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "整列为空，无表头。"}
+  - {sheet: 发行总表, column_index: 18, column_letter: R, header_path: [], original_name: "(无表头)第18列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "混合文本（原名/原简介/“制作端重点测试剧”），含义不唯一。"}
+  - {sheet: 发行总表, column_index: 19, column_letter: S, header_path: [], original_name: "(无表头)第19列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "更新备注类文本（二轮/新增卡点等），无表头。"}
+  - {sheet: 发行总表, column_index: 20, column_letter: T, header_path: [], original_name: "(无表头)第20列", standard_field: risk_flag, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "唯一非空值为“TT封禁”，语义自明，作为风险标记。"}
+  - {sheet: 发行总表, column_index: 21, column_letter: U, header_path: [], original_name: "(无表头)第21列", standard_field: audience_gender, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "取值：男频 / 女频 / 通用。"}
+  - {sheet: 发行总表, column_index: 22, column_letter: V, header_path: [], original_name: "(无表头)第22列", standard_field: synopsis, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "长文本简介；存在 '\\' 与 '无简介' 占位，应视为缺失。"}
+  - {sheet: 发行总表, column_index: 23, column_letter: W, header_path: [], original_name: "(无表头)第23列", standard_field: asset_link, mapping_status: MAPPED, mapping_basis: value_semantics, notes: "网盘链接文本。"}
+  - {sheet: 发行总表, column_index: 24, column_letter: X, header_path: [], original_name: "(无表头)第24列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组1（中英双语，如 历史｜Historical），具体分类名无表头，不猜测。"}
+  - {sheet: 发行总表, column_index: 25, column_letter: Y, header_path: [], original_name: "(无表头)第25列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组2（情节类），无表头。"}
+  - {sheet: 发行总表, column_index: 26, column_letter: Z, header_path: [], original_name: "(无表头)第26列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组3（关系类），无表头。"}
+  - {sheet: 发行总表, column_index: 27, column_letter: AA, header_path: [], original_name: "(无表头)第27列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组4（冲突类），无表头。"}
+  - {sheet: 发行总表, column_index: 28, column_letter: AB, header_path: [], original_name: "(无表头)第28列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组5（主角类），无表头。"}
+  - {sheet: 发行总表, column_index: 29, column_letter: AC, header_path: [], original_name: "(无表头)第29列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组6（职业类），无表头。"}
+  - {sheet: 发行总表, column_index: 30, column_letter: AD, header_path: [], original_name: "(无表头)第30列", standard_field: null, mapping_status: UNMAPPED, mapping_basis: null, notes: "标签组7（元素类），无表头。"}
+
+  # ======================= 重复剧集更新 =======================
+  # 该工作表为空（1x1，A1 为空），没有任何字段，历史改名映射暂无数据源。
+  # 不映射任何列，禁止伪造字段。
+
+  # ======================= 分渠道播放分级标准 =======================
+  - {sheet: 分渠道播放分级标准, column_index: 1, column_letter: A, header_path: ["TT业务", "TT端原生", "级别"], original_name: "TT端原生级别", standard_field: rule_tt_native_grade, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 分渠道播放分级标准, column_index: 2, column_letter: B, header_path: ["TT业务", "TT端原生", "有效累计播放量"], original_name: "TT端原生有效累计播放量阈值", standard_field: rule_tt_native_threshold, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 分渠道播放分级标准, column_index: 3, column_letter: C, header_path: ["TT业务", "TT小程序", "级别"], original_name: "TT小程序级别", standard_field: rule_tt_mini_grade, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 分渠道播放分级标准, column_index: 4, column_letter: D, header_path: ["TT业务", "TT小程序", "累计播放量"], original_name: "TT小程序累计播放量阈值", standard_field: rule_tt_mini_threshold, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 分渠道播放分级标准, column_index: 5, column_letter: E, header_path: ["YT渠道", "YT评级标准", "级别"], original_name: "YT级别", standard_field: rule_yt_grade, mapping_status: MAPPED, mapping_basis: exact_header}
+  - {sheet: 分渠道播放分级标准, column_index: 6, column_letter: F, header_path: ["YT渠道", "YT评级标准", "累计播放量"], original_name: "YT累计播放量阈值", standard_field: rule_yt_threshold, mapping_status: MAPPED, mapping_basis: exact_header}

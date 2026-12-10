@@ -1,0 +1,227 @@
+# =============================================================================
+# 评级与业务规则配置（第一阶段）
+# 所有阈值来自需求说明与《分渠道播放分级标准》原表，不在代码中硬编码。
+# =============================================================================
+
+version: "1.0-phase1"
+rule_source: "需求说明 + 数据总表.xlsx / 分渠道播放分级标准"
+notes:
+  - "比率一律使用 ratio（0.5 = 50%），不使用百分数字符串。"
+  - "所有比较均为严格大于/小于，边界值按本文件 boundary 段处理。"
+  - "综合发行评级与 operation_status 完全独立存储。"
+
+# -----------------------------------------------------------------------------
+# 上线周期（天）—— 区间左开右闭，0-3 含边界 3
+# -----------------------------------------------------------------------------
+cycles:
+  - code: "0-3天"
+    label: "0-3天"
+    min_days: 0
+    max_days: 3
+    min_inclusive: true
+    max_inclusive: true
+    next_review_offset_days: 3
+  - code: "3-7天"
+    label: "3-7天"
+    min_days: 3
+    max_days: 7
+    min_inclusive: false
+    max_inclusive: true
+    next_review_offset_days: 7
+  - code: "7-14天"
+    label: "7-14天"
+    min_days: 7
+    max_days: 14
+    min_inclusive: false
+    max_inclusive: true
+    next_review_offset_days: 14
+  - code: "14-30天"
+    label: "14-30天"
+    min_days: 14
+    max_days: 30
+    min_inclusive: false
+    max_inclusive: true
+    next_review_offset_days: 30
+  - code: "30天以上"
+    label: "30天以上"
+    min_days: 30
+    max_days: null
+    min_inclusive: false
+    max_inclusive: false
+    next_review_offset_days: 30
+
+special_cycle_codes:
+  not_yet_launched: "未上线"
+  unknown: "未知"
+
+# -----------------------------------------------------------------------------
+# IAP 评级规则（按上线周期，优先级从高到低匹配，命中即停止）
+# -----------------------------------------------------------------------------
+iap_rules:
+  - id: "iap_mature_30d"
+    cycle: "30天以上"
+    label: "爆款剧观察池"
+    conditions:
+      spend_field: iap_total_spend
+      spend_op: ">"
+      spend_value: 100000
+      roi_field: iap_roi
+      roi_op: ">"
+      roi_value: 1.0
+    description: "累计消耗＞100000 且 ROI＞100%"
+  - id: "iap_sprint_7d"
+    cycle: "7-14天"
+    label: "爆款冲刺剧"
+    applies_to: [">=7d"]        # 7天以上（含 14-30 天区间）
+    conditions:
+      spend_field: iap_total_spend
+      spend_op: ">"
+      spend_value: 20000
+      roi_field: iap_roi
+      roi_op: ">"
+      roi_value: 0.6
+    description: "累计消耗＞20000 且 ROI＞60%"
+  - id: "iap_test_3_7d"
+    cycle: "3-7天"
+    label: "测出剧内容池"
+    conditions:
+      spend_field: iap_total_spend
+      spend_op: ">"
+      spend_value: 5000
+      roi_field: iap_roi0
+      roi_op: ">"
+      roi_value: 0.6
+    description: "累计消耗＞5000 且 ROI0＞60%"
+  - id: "iap_black_horse_0_3d"
+    cycle: "0-3天"
+    label: "首发黑马起量剧"
+    conditions:
+      spend_field: iap_total_spend      # 源表无独立“当日消耗”字段，使用总消耗代理
+      spend_proxy_for: iap_daily_spend
+      spend_op: ">"
+      spend_value: 1000
+      roi_field: iap_roi0
+      roi_op: ">"
+      roi_value: 0.5
+    description: "当日消耗＞1000 且 ROI0＞50%（当日消耗用总消耗代理，待确认）"
+
+iap_result_values:
+  qualified: "达标"
+  not_qualified: "未达标"
+  insufficient_data: "数据不足"
+
+# -----------------------------------------------------------------------------
+# 分渠道播放分级标准（严格按原 Excel）
+# -----------------------------------------------------------------------------
+channel_grading:
+  tt_native:
+    label: "TT端原生"
+    metric: tt_native_valid_views
+    metric_label: "有效累计播放量"
+    thresholds:
+      - {grade: "S", min: 10000000, min_inclusive: true,  max: null,      max_inclusive: false, raw: "1000W+"}
+      - {grade: "A", min: 1000000,  min_inclusive: true,  max: 10000000, max_inclusive: false, raw: "100W-1000W"}
+      - {grade: "B", min: 100000,   min_inclusive: true,  max: 1000000,  max_inclusive: false, raw: "10W-100W"}
+      - {grade: "C", min: null,     min_inclusive: false, max: 100000,   max_inclusive: false, raw: "<10W"}
+  tt_mini:
+    label: "TT小程序"
+    metric: iaa_tt_mini_views
+    metric_label: "累计播放量"
+    thresholds:
+      - {grade: "S", min: 1000000, min_inclusive: true,  max: null,     max_inclusive: false, raw: "100W+"}
+      - {grade: "A", min: 500000,  min_inclusive: true,  max: 1000000,  max_inclusive: false, raw: "50W-100W"}
+      - {grade: "B", min: 100000,  min_inclusive: true,  max: 500000,   max_inclusive: false, raw: "10W-50W"}
+      - {grade: "C", min: null,    min_inclusive: false, max: 100000,   max_inclusive: false, raw: "<10W"}
+  yt:
+    label: "YT"
+    metric: yt_valid_views
+    metric_label: "累计播放量"
+    # 评级统一去掉“级”字，与 TT 渠道保持一致；恰好 30000 播放量归 B 级。
+    thresholds:
+      - {grade: "S", min: 500000, min_inclusive: true,  max: null,     max_inclusive: false, raw: "≥50万"}
+      - {grade: "A", min: 100000, min_inclusive: true,  max: 500000,   max_inclusive: false, raw: "10万≤播放量＜50万"}
+      - {grade: "B", min: 30000,  min_inclusive: true,  max: 100000,   max_inclusive: false, raw: "3万≤播放量<10万（含 30000）"}
+      - {grade: "C", min: null,   min_inclusive: false, max: 30000,    max_inclusive: false, raw: "播放量<3W"}
+    boundary_resolution:
+      value: 30000
+      assigned_grade: "B"
+      reason: "原标准 B 为 3万<播放量<10万、C 为 播放量<3W，恰好 30000 未覆盖；按业务确认归 B 级。"
+
+# -----------------------------------------------------------------------------
+# 综合发行评级（与 operation_status 独立）
+# -----------------------------------------------------------------------------
+grade_order: ["S+", "S", "S-", "A+", "A", "A-", "B", "C"]
+composite_grade:
+  prefer: actual_release_grade
+  fallback: pre_release_grade
+  fallback_label: "仅预评级（实际评级缺失）"
+  unknown_label: null
+
+# -----------------------------------------------------------------------------
+# 授权范围判断（IAA 候选 / 商务评估必须通过）
+# -----------------------------------------------------------------------------
+license_scope:
+  iaa_candidate_allowed: ["海外可发", "非独家", "双独家"]
+  iaa_candidate_blocked: ["番茄独家"]
+  business_eval_allowed: ["海外可发", "非独家", "双独家"]
+  business_eval_blocked: ["番茄独家"]
+  unknown_policy: "block"     # 授权范围缺失时默认不进入，标记为待人工确认
+
+# -----------------------------------------------------------------------------
+# IAA 转型声明保护
+# -----------------------------------------------------------------------------
+iaa_guard:
+  required_fields_for_success: [iaa_actual_revenue, iaa_actual_spend]
+  source_has_these_fields: false
+  success_claim_allowed: false
+  note: "源表仅有 IAA 播放量，无 IAA 收入/消耗数据，不得宣称 IAA 转型成功。"
+
+# -----------------------------------------------------------------------------
+# 综合低效剧判定（避免误判高 ROI 潜力剧与 S/A 级自然流剧）
+# -----------------------------------------------------------------------------
+low_efficiency:
+  roi_max_exclusive: 0.5          # 必须 ROI < 0.5
+  require_iap_not_qualified: true
+  grade_whitelist: ["B", "C"]     # 综合发行评级范围
+  natural_flow_high_grades: ["S", "S+", "A", "A+"]   # 任一渠道达到即排除
+  natural_flow_channels: [tt_native_grade, tt_mini_grade, yt_grade]
+  description: "ROI<0.5 且 IAP 未达标 且 综合评级为 B/C 且 无任何渠道达到 S/A 级，才判低效"
+
+# -----------------------------------------------------------------------------
+# 待上线判定（排期已定但未到上线日）
+# -----------------------------------------------------------------------------
+not_yet_launched:
+  status_code: "待上线"
+  # 未上线且无消耗 -> 待上线，不算数据异常，不进入 IAA/商务池
+  # 未上线但已有消耗 -> 保留日期异常提示，仍算数据异常
+  spend_field: iap_total_spend
+  no_spend_means: [null, 0]
+  next_review_offset_days_after_launch: 3
+
+# -----------------------------------------------------------------------------
+# 运营决策分类优先级（数字越小优先级越高，一部剧取最高优先级为主状态）
+# -----------------------------------------------------------------------------
+operation_categories:
+  - {code: "数据异常剧",     priority: 10}
+  - {code: "待上线",         priority: 15}
+  - {code: "待人工确认剧",   priority: 20}
+  - {code: "首发黑马",       priority: 30}
+  - {code: "IAP测出剧",      priority: 40}
+  - {code: "爆款冲刺剧",     priority: 50}
+  - {code: "成熟期优质剧",   priority: 60}
+  - {code: "商务评估剧",     priority: 70}
+  - {code: "IAA候选剧",      priority: 80}
+  - {code: "综合低效剧",     priority: 90}
+  - {code: "常规观察",       priority: 100}
+
+# -----------------------------------------------------------------------------
+# 数据质量评级
+# -----------------------------------------------------------------------------
+data_quality:
+  critical_fields: [drama_id, title, first_launch_date, stat_date, license_scope]
+  grades:
+    A: "关键字段齐全，指标完整"
+    B: "关键字段齐全，部分指标缺失"
+    C: "关键字段部分缺失或存在占位符"
+    D: "关键字段严重缺失 / 存在冲突 / 未上线"
+  missing_placeholders: ["/", "—", "-", "\\", "N/A", "NA", "无简介", ""]

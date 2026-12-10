@@ -1,0 +1,137 @@
+# =============================================================================
+# 飞书多维表格接入配置模板（第一阶段：仅结构定义，不含任何真实凭据）
+# -----------------------------------------------------------------------------
+# 未来接入时：
+#   1. 将 app_token / table_id 填入 config/feishu_runtime.yaml（已被 .gitignore 忽略）；
+#   2. 通过 .env 提供 FEISHU_APP_ID / FEISHU_APP_SECRET；
+#   3. 本文件只定义“标准字段 -> 飞书字段名”的映射，不保存任何权限信息。
+# =============================================================================
+
+version: "1.0-phase1-template"
+status: "NOT_CONNECTED"
+connection:
+  app_id: null
+  app_secret_env: "FEISHU_APP_SECRET"
+  app_token: null
+  tenant_token_env: "FEISHU_TENANT_ACCESS_TOKEN"
+  webhook_url: null
+  note: "第一阶段不连接飞书；以上全部为 null。"
+
+# -----------------------------------------------------------------------------
+# 标准数据模型（中间层）—— 与数据源无关，Excel 与飞书共用
+# -----------------------------------------------------------------------------
+standard_model:
+  drama_master:
+    primary_key: drama_id
+    fields:
+      - {name: drama_id,              type: text}
+      - {name: title,                 type: text}
+      - {name: title_overseas_plan,   type: text}
+      - {name: title_actual,          type: text}
+      - {name: script_name,           type: text}
+      - {name: drama_type,            type: text}
+      - {name: license_scope,         type: text}
+      - {name: copyright_owner,       type: text}
+      - {name: first_launch_date,     type: date}
+      - {name: iaa_date,              type: date}
+      - {name: actual_release_grade,  type: text}
+      - {name: pre_release_grade,     type: text}
+      - {name: composite_grade,       type: text}
+      - {name: approval_status,       type: text}
+      - {name: online_status,         type: text}
+      - {name: release_channels,      type: text}
+      - {name: risk_flag,             type: text}
+      - {name: audience_gender,       type: text}
+      - {name: synopsis,              type: text}
+      - {name: asset_link,            type: url}
+      - {name: name_variants,         type: text}
+      - {name: match_source,          type: text}
+
+  metric_snapshot:
+    primary_key: [drama_id, stat_date, source_sheet]
+    fields:
+      - {name: stat_date,             type: date}
+      - {name: source_sheet,          type: text}
+      - {name: launch_days,           type: number}
+      - {name: iaa_days,              type: number}
+      - {name: iap_publish_date,      type: date}
+      - {name: iap_views,             type: number}
+      - {name: iap_avg_watch_min,     type: number}
+      - {name: iap_total_revenue_raw, type: text}
+      - {name: iap_total_revenue,     type: number}
+      - {name: iap_total_spend,       type: number}
+      - {name: iap_cpi,               type: number}
+      - {name: iap_roi,               type: number}
+      - {name: iap_roi0,              type: number}
+      - {name: iap_roi3,              type: number}
+      - {name: iap_roi7,              type: number}
+      - {name: iaa_tt_mini_views,     type: number}
+      - {name: iaa_test_views,        type: number}
+      - {name: tt_native_valid_views, type: number}
+      - {name: yt_valid_views,        type: number}
+      - {name: yt_avg_watch_min,      type: number}
+
+  grading_result:
+    primary_key: [drama_id, stat_date]
+    fields:
+      - {name: cycle,                 type: text}
+      - {name: iap_result,            type: text}
+      - {name: tt_native_grade,       type: text}
+      - {name: tt_mini_grade,         type: text}
+      - {name: yt_grade,              type: text}
+      - {name: composite_grade,       type: text}
+      - {name: operation_status,      type: text}
+      - {name: operation_action,      type: text}
+      - {name: operation_reason,      type: text}
+      - {name: next_review_date,      type: date}
+      - {name: data_quality_status,   type: text}
+
+  alias_mapping:
+    primary_key: alias_name_normalized
+    fields:
+      - {name: alias_name,            type: text}
+      - {name: alias_name_normalized, type: text}
+      - {name: canonical_drama_id,    type: text}
+      - {name: alias_type,            type: text}   # historical_rename / manual_review / fuzzy_candidate
+      - {name: confirmed_by,          type: text}
+
+# -----------------------------------------------------------------------------
+# 未来飞书表映射（table_id / 字段名待用户配置，禁止臆造）
+# -----------------------------------------------------------------------------
+tables:
+  - key: drama_master
+    app_token: null
+    table_id: null
+    field_map: {}       # 待人工填写：{standard_field: 飞书字段ID}
+    sync_mode: upsert
+  - key: metric_snapshot
+    app_token: null
+    table_id: null
+    field_map: {}
+    sync_mode: append
+  - key: grading_result
+    app_token: null
+    table_id: null
+    field_map: {}
+    sync_mode: upsert
+  - key: alias_mapping
+    app_token: null
+    table_id: null
+    field_map: {}
+    sync_mode: upsert
+
+# -----------------------------------------------------------------------------
+# 数据源适配器接口约定（代码层实现见 src/datasource.py）
+# -----------------------------------------------------------------------------
+adapter_contract:
+  methods:
+    - name: load_sheets
+      description: "返回 {sheet_name: list[dict]}，字段名使用标准字段名"
+    - name: load_grading_standard
+      description: "返回渠道分级阈值字典"
+    - name: load_aliases
+      description: "返回历史改名映射列表"
+  required_behaviour:
+    - "缺失值统一返回 None，不得返回 0 或空字符串"
+    - "不自动删除重复记录，仅返回原始行并附带 row_index"
+    - "保留 source_sheet / source_row 用于溯源"
