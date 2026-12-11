@@ -458,7 +458,8 @@ def dim3_organic(organic_rows, thresholds):
         if p is None or p < 0:          # 播放缺失/异常剔除
             continue
         if cur not in agg:
-            agg[cur] = {"play": 0.0, "type": "", "launch": "", "langs": 0}
+            agg[cur] = {"play": 0.0, "type": "", "launch": "", "langs": 0,
+                        "top_lang": "", "top_lang_play": -1.0}
         a = agg[cur]
         a["play"] += p
         a["langs"] += 1
@@ -466,6 +467,10 @@ def dim3_organic(organic_rows, thresholds):
             a["type"] = r[1].strip()
         if not a["launch"] and r[2].strip():
             a["launch"] = r[2].strip()
+        # 记录该剧播放量最大的语种，作为卡片“YouTube（语种）”展示值
+        if lang and lang not in ("其他", "小计") and p > a["top_lang_play"]:
+            a["top_lang"] = lang
+            a["top_lang_play"] = p
 
     total_unique = len(agg)             # 去重后的剧目部数
     hits, active_n, stale_n = [], 0, 0
@@ -482,7 +487,8 @@ def dim3_organic(organic_rows, thresholds):
             continue
         active_n += 1
         hits.append({"name": name, "play": a["play"], "type": a["type"],
-                     "launch": a["launch"], "langs": a["langs"], "days": days})
+                     "launch": a["launch"], "langs": a["langs"], "days": days,
+                     "top_lang": a["top_lang"]})
 
     hits.sort(key=lambda x: -x["play"])
     return hits, a_th, total_unique, {"active": active_n, "stale": stale_n}
@@ -491,6 +497,11 @@ def dim3_organic(organic_rows, thresholds):
 # ---------------- 播报生成 ----------------
 ASOF = "2026/12/10"           # 数据统计日期
 MAX_PER_DIM = 8               # 每维度卡片最多展示条数（其余引导看板，防卡片过长）
+
+
+def _join_fields(*parts):
+    """拼接剧目元信息，自动忽略空值/None/空字符串，不显示 'None'。"""
+    return " · ".join(p for p in parts if p is not None and str(p).strip() != "")
 
 
 def build_report(d1, d2, d3):
@@ -508,11 +519,11 @@ def build_report(d1, d2, d3):
     # ---- 卡片标题 ----
     L.append(f"# 📡 海外短剧发行起量雷达 | {ASOF}")
     L.append("")
-    # ---- 顶部摘要 ----
+    # ---- 顶部摘要（纯客观汇总，无角色/部门引导话术）----
     L.append(
         f"今日重点异动扫描完成：捕捉到 **{iap_total} 部** IAP起量信号剧、"
-        f"**{tt_count} 部** TT端原生高热剧、**{org_count} 部** 自然流破圈剧。"
-        f"相关负责人请重点关注以下剧目动态👇"
+        f"**{tt_count} 部** TT端原生高热剧、**{org_count} 部** YouTube 高播爆款剧。"
+        f"具体动态如下👇"
     )
     L.append("")
     L.append("---")
@@ -523,22 +534,23 @@ def build_report(d1, d2, d3):
     if iap_total == 0:
         L.append("今日暂无新增 IAP 起量信号剧目")
     else:
-        # 档位A=早期起量黑马，档位B=稳步放量期
         items = []
         for r in ha:
-            items.append((r, "早期起量黑马", "前端起量信号已出，注意紧盯素材衰退节奏，及时补充主力素材准备扩量"))
+            items.append((r, "早期起量黑马"))
         for r in hb:
-            items.append((r, "稳步放量期", "中期放量趋势确立，建议锁定主力素材并监测 ROI 承接，评估扩量节奏"))
-        for r, sig, action in items[:MAX_PER_DIM]:
-            # 表内无独立渠道/语种列：渠道用授权范围近似，语种按海外英语剧口径
-            channel = r["auth"] or "—"
-            L.append(f"* **《{r['name']}》** | {channel} · 海外英语剧")
+            items.append((r, "稳步放量期"))
+        for r, sig in items[:MAX_PER_DIM]:
+            # 主投渠道=授权范围(近似)，语种=海外英语剧(表内无独立列)；空值自动隐藏
+            meta = _join_fields(r.get("auth"), "海外英语剧")
+            head = f"* **《{r['name']}》**"
+            if meta:
+                head += f" | {meta}"
+            L.append(head)
             L.append(f"  * **信号状态**：{sig}（上线约 {r['days']} 天）")
-            L.append(f"  * **量级参考**：累计消耗 **{mask_cost(r['cost'])}** ｜ 回收表现 **{mask_roi(r['roi'])}**")
-            L.append(f"  * **重点注意**：{action}")
+            L.append(f"  * **量级参考**：累计消耗 **{mask_cost(r['cost'])}** | 回收表现 **{mask_roi(r['roi'])}**")
             L.append("")
         if len(items) > MAX_PER_DIM:
-            L.append(f"（另有 {len(items)-MAX_PER_DIM} 部 IAP 起量剧，明细见看板）")
+            L.append(f"（另有 {len(items)-MAX_PER_DIM} 部，明细见看板）")
             L.append("")
 
     # ================= 2️⃣ TT 端原生爆款与增量预警 =================
@@ -555,38 +567,37 @@ def build_report(d1, d2, d3):
             merged[r["name"]]["delta"] = max(merged[r["name"]]["delta"], r["delta"])
             merged[r["name"]]["sigs"].append("单期热度飙升")
         rank = sorted(merged.items(), key=lambda kv: -kv[1]["cur"])
-        action_tt = "自然热度爆发明显，注意排查评论区风向及转化承接，评估是否跟进放大"
         for name, info in rank[:MAX_PER_DIM]:
-            sig = " / ".join(dict.fromkeys(info["sigs"]))
+            sig = " + ".join(dict.fromkeys(info["sigs"]))  # 同时命中用 + 连接
             L.append(f"* **《{name}》** | TT端原生")
             L.append(f"  * **异动信号**：{sig}")
-            L.append(f"  * **量级参考**：累计播放 **{mask_play(info['cur'])}** ｜ 近期增量 **{mask_delta(info['delta'])}**")
-            L.append(f"  * **重点注意**：{action_tt}")
+            L.append(f"  * **量级参考**：累计播放 **{mask_play(info['cur'])}** | 近期增量 **{mask_delta(info['delta'])}**")
             L.append("")
         if len(rank) > MAX_PER_DIM:
-            L.append(f"（另有 {len(rank)-MAX_PER_DIM} 部 TT 高热剧，明细见看板）")
+            L.append(f"（另有 {len(rank)-MAX_PER_DIM} 部，明细见看板）")
             L.append("")
 
-    # ================= 3️⃣ 自然流达标剧 =================
-    L.append(f"### 3️⃣ 自然流达标剧监控 🌱（共 {org_count} 部）")
-    L.append(f"（口径：YT累计播放 ≥ A级 {mask_play(org_th)}，仅统计近 {ORGANIC_ACTIVE_DAYS} 天内上线/活跃剧目，已排除 {org_stat['stale']} 部停更老剧）")
+    # ================= 3️⃣ YouTube 高播爆款监控 =================
+    L.append(f"### 3️⃣ YouTube 高播爆款监控 📺（共 {org_count} 部）")
     if org_count == 0:
-        L.append("今日暂无新增自然流破圈剧目")
+        L.append("今日暂无新增 YouTube 高播爆款剧目")
     else:
-        action_org = "免费流量池承接良好，注意关注后续长尾留存及跨渠道复制机会"
         for r in org_ok[:MAX_PER_DIM]:
-            L.append(f"* **《{r['name']}》** | 自然流·YT")
-            L.append(f"  * **异动信号**：自然流表现突出（上线约 {r['days']} 天，近期活跃）")
-            L.append(f"  * **量级参考**：当前播放量级 **{mask_play(r['play'])}**")
-            L.append(f"  * **重点注意**：{action_org}")
+            lang = r.get("top_lang", "")
+            head = f"* **《{r['name']}》** | YouTube"
+            if lang:
+                head += f"（{lang}）"
+            L.append(head)
+            L.append(f"  * **异动信号**：YouTube 渠道热度破圈（进入高播梯队）")
+            L.append(f"  * **量级参考**：累计播放 **{mask_play(r['play'])}** | 近期增量 **{mask_delta(None)}**")
             L.append("")
         if len(org_ok) > MAX_PER_DIM:
-            L.append(f"（另有 {len(org_ok)-MAX_PER_DIM} 部自然流达标剧，明细见看板）")
+            L.append(f"（另有 {len(org_ok)-MAX_PER_DIM} 部，明细见看板）")
             L.append("")
 
     # ---- 底部固定提示 ----
     L.append("---")
-    L.append("💡 以上数据已做量级脱敏处理，仅作每日发行优先级参考；如需核对单剧详细明细，请单独联系发行运营。")
+    L.append("💡 以上数据已做量级脱敏处理，如需核对明细请单独联系发行运营。")
     return "\n".join(L)
 
 
