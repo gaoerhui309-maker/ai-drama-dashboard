@@ -453,10 +453,12 @@ def dim2_tt(iaa_rows, thresholds):
         rec = {"name": name, "cur": a["cur"], "prev": a["prev"],
                "delta": a["cur"] - a["prev"], "launch": a["launch"],
                "grade": grade_of(a["cur"], "TT原生", thresholds)}
+        # 仅 S 级剧目入选：取消「未达 S 级但单周期新增>100万」的单独触发条件。
+        # 有近期增量的 S 级剧仍正常展示增量数字（由卡片按 delta>0 判断）。
         if a["cur"] >= a_th:
             hit_ok.append(rec)
-        if rec["delta"] > 1_000_000:
-            hit_surge.append(rec)
+            if rec["delta"] > 1_000_000:  # 仅作为 S 级内部的增量标记（子集，不单独入选）
+                hit_surge.append(rec)
     hit_ok.sort(key=lambda x: -x["cur"])
     hit_surge.sort(key=lambda x: -x["delta"])
     return hit_ok, hit_surge, a_th, len(agg)
@@ -492,6 +494,8 @@ def dim3_organic(organic_rows, thresholds):
         卡片合并为一行展示，不拆成多条重复刷屏。
     """
     a_th = check_threshold(thresholds.get("YT_A"), "YT_A（YouTube A级阈值）")
+    # 入选门槛收紧为 S 级（累计播放 >= 50万）；a_th 仍作「高播语种」的单语种门槛
+    s_th = check_threshold(thresholds.get("YT_S"), "YT_S（YouTube S级阈值）")
 
     # 自动探测可选列：独立英文名字段 / 上周期播放量列（当前表均无 -> None）
     en_col = detect_col(organic_rows, ("英文剧名", "英语剧名", "english title", "english name", "英文名"))
@@ -543,7 +547,8 @@ def dim3_organic(organic_rows, thresholds):
     for name, a in agg.items():
         if not clean_ok(None, None, a["play"], need_cost=False, need_play=True):
             continue
-        if a["play"] < a_th:
+        # 入选门槛收紧为 S 级（累计播放 >= 50万），A 级及以下全部过滤
+        if a["play"] < s_th:
             continue
         # 活跃过滤：以首发上线天数作为“近期活跃/在投”代理
         launch_d = parse_launch_date(a["launch"])
@@ -625,34 +630,34 @@ def build_report(d1, d2, d3):
             L.append(f"  * **量级参考**：累计消耗 **{mask_cost(r['cost'])}** | 回收表现 **{mask_roi(r['roi'])}**")
             L.append("")
 
-    # ================= 2️⃣ TT 端原生爆款与增量预警 =================
-    L.append(f"### 2️⃣ TT端原生爆款与增量预警 🔥（共 {tt_count} 部）")
+    # ================= 2️⃣ TT 端原生爆款预警（仅 S 级）=================
+    L.append(f"### 2️⃣ TT端原生爆款预警 🔥（共 {tt_count} 部）")
     if tt_count == 0:
-        L.append("今日暂无触发高热预警的 TT 原生剧目")
+        L.append("今日暂无新增 TT 端原生 S 级爆款剧目")
     else:
         merged = {}
         for r in tt_ok:
             merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"],
-                                          "grade": r.get("grade", "C级"), "sigs": []})
-            merged[r["name"]]["sigs"].append("达到S级播放表现")
+                                          "grade": r.get("grade", "C级")})
         for r in tt_up:
-            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"],
-                                          "grade": r.get("grade", "C级"), "sigs": []})
-            merged[r["name"]]["delta"] = max(merged[r["name"]]["delta"], r["delta"])
-            merged[r["name"]]["sigs"].append("单期热度飙升")
+            if r["name"] in merged:
+                merged[r["name"]]["delta"] = max(merged[r["name"]]["delta"], r["delta"])
         rank = sorted(merged.items(), key=lambda kv: -kv[1]["cur"])
         for name, info in rank[:MAX_PER_DIM]:
-            sig = " + ".join(dict.fromkeys(info["sigs"]))  # 同时命中用 + 连接
             L.append(f"* **《{name}》** | TT端原生 · **{info['grade']}**")
-            L.append(f"  * **异动信号**：{sig}")
-            L.append(f"  * **量级参考**：累计播放 **{mask_play(info['cur'])}** | 近期增量 **{mask_delta(info['delta'])}**")
+            # 量级参考：累计播放必有；近期增量仅当 >0 时拼接，否则整段省略
+            ref = f"* **量级参考**：累计播放 **{mask_play(info['cur'])}**"
+            delta = info["delta"]
+            if delta is not None and delta > 0:
+                ref += f" | 近期增量 **{mask_delta(delta)}**"
+            L.append(ref)
             L.append("")
 
     # ================= 3️⃣ YouTube 高播爆款监控 =================
     # 模板：剧名优先英文名 + 具体高播语种合并一行；增量仅在 >0 时显示，否则整段去掉。
     L.append(f"### 3️⃣ YouTube 高播爆款监控 📺（共 {org_count} 部）")
     if org_count == 0:
-        L.append("今日暂无新增 YouTube 高播爆款剧目")
+        L.append("今日暂无新增 YouTube S 级爆款剧目")
     else:
         for r in org_ok[:MAX_PER_DIM]:
             title = prefer_english_name(r["name"], r.get("en_name"))
