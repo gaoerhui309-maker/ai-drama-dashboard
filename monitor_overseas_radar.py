@@ -288,6 +288,32 @@ def mask_delta(v):
     return f"+约 {int(v):,}"
 
 
+def prefer_english_name(name, en_name=None):
+    """剧名展示：表中若有独立英文名字段则优先取英文名，否则取原剧名。
+
+    当前 GR7ek8 无独立英文名字段，en_name 恒为 None -> 返回原剧名
+    （表内本身已是英文剧名的如 Eighteen Years Hidden 天然保持英文）。
+    不做跨表模糊猜测，避免把中文剧名错误替换成不对应的英文剧名。
+    """
+    if en_name is not None and str(en_name).strip():
+        return str(en_name).strip()
+    return str(name or "").strip()
+
+
+def detect_col(rows, keywords):
+    """在前 3 行表头中检测包含任一关键词的列索引；无则 None。
+
+    用于未来若数据表新增「英文剧名」「上周期播放量」列时自动生效，
+    当前表头不含这些关键词，故 en_col/prev_col 均为 None。
+    """
+    for _rn, r in rows[:3]:
+        for i, c in enumerate(r):
+            low = str(c).lower()
+            if any(k in low for k in keywords):
+                return i
+    return None
+
+
 # ---------------- 分级标准字典 ----------------
 def parse_rules(rule_rows):
     """从 6KKK6g 解析各渠道 S/A 级播放量阈值（含兜底值）。
@@ -438,8 +464,14 @@ def dim3_organic(organic_rows, thresholds):
          以「首发上线日期距统计日 <= ORGANIC_ACTIVE_DAYS 天」作为活跃代理，
          排除停更僵尸老剧；
       5) 严格按去重后的剧目部数统计。
+      6) 每部剧记录「达到高播门槛的具体语种」列表（单语种播放量 >= YT_A），
+        卡片合并为一行展示，不拆成多条重复刷屏。
     """
     a_th = check_threshold(thresholds.get("YT_A"), "YT_A（YouTube A级阈值）")
+
+    # 自动探测可选列：独立英文名字段 / 上周期播放量列（当前表均无 -> None）
+    en_col = detect_col(organic_rows, ("英文剧名", "英语剧名", "english title", "english name", "英文名"))
+    prev_col = detect_col(organic_rows, ("上周期", "上期播放", "previous", "上周"))
 
     # GR7ek8: r[1]剧目类型 r[2]首发 r[3]剧名(仅首行) r[4]语种 r[5]YT有效播放量
     agg = {}
@@ -459,7 +491,8 @@ def dim3_organic(organic_rows, thresholds):
             continue
         if cur not in agg:
             agg[cur] = {"play": 0.0, "type": "", "launch": "", "langs": 0,
-                        "top_lang": "", "top_lang_play": -1.0}
+                        "top_lang": "", "top_lang_play": -1.0,
+                        "hot_langs": {}, "en_name": "", "prev": 0.0}
         a = agg[cur]
         a["play"] += p
         a["langs"] += 1
@@ -467,10 +500,19 @@ def dim3_organic(organic_rows, thresholds):
             a["type"] = r[1].strip()
         if not a["launch"] and r[2].strip():
             a["launch"] = r[2].strip()
-        # 记录该剧播放量最大的语种，作为卡片“YouTube（语种）”展示值
-        if lang and lang not in ("其他", "小计") and p > a["top_lang_play"]:
-            a["top_lang"] = lang
-            a["top_lang_play"] = p
+        # 独立英文名字段（若表中存在则记录，优先于原剧名）
+        if en_col is not None and len(r) > en_col and not a["en_name"]:
+            a["en_name"] = r[en_col].strip()
+        # 上周期播放量（若表中存在则累计，用于增量显隐判断）
+        if prev_col is not None and len(r) > prev_col:
+            pv = num(r[prev_col])
+            a["prev"] += pv or 0.0
+        # 记录各语种播放量 + 播放量最大的语种
+        if lang and lang not in ("其他", "小计"):
+            a["hot_langs"][lang] = a["hot_langs"].get(lang, 0.0) + p
+            if p > a["top_lang_play"]:
+                a["top_lang"] = lang
+                a["top_lang_play"] = p
 
     total_unique = len(agg)             # 去重后的剧目部数
     hits, active_n, stale_n = [], 0, 0
@@ -486,9 +528,17 @@ def dim3_organic(organic_rows, thresholds):
             stale_n += 1
             continue
         active_n += 1
+        # 达到高播门槛的具体语种（单语种播放量 >= YT_A），按播放量降序
+        hot_langs = sorted([l for l, v in a["hot_langs"].items() if v >= a_th],
+                           key=lambda l: -a["hot_langs"][l])
+        # 增量：仅当存在上周期对比列才计算，否则 None（卡片将隐藏增量段）
+        delta = None
+        if prev_col is not None and a["prev"] > 0:
+            delta = a["play"] - a["prev"]
         hits.append({"name": name, "play": a["play"], "type": a["type"],
                      "launch": a["launch"], "langs": a["langs"], "days": days,
-                     "top_lang": a["top_lang"]})
+                     "top_lang": a["top_lang"], "hot_langs": hot_langs,
+                     "en_name": a["en_name"], "delta": delta})
 
     hits.sort(key=lambda x: -x["play"])
     return hits, a_th, total_unique, {"active": active_n, "stale": stale_n}
@@ -572,18 +622,26 @@ def build_report(d1, d2, d3):
             L.append("")
 
     # ================= 3️⃣ YouTube 高播爆款监控 =================
+    # 模板：剧名优先英文名 + 具体高播语种合并一行；增量仅在 >0 时显示，否则整段去掉。
     L.append(f"### 3️⃣ YouTube 高播爆款监控 📺（共 {org_count} 部）")
     if org_count == 0:
         L.append("今日暂无新增 YouTube 高播爆款剧目")
     else:
         for r in org_ok[:MAX_PER_DIM]:
-            lang = r.get("top_lang", "")
-            head = f"* **《{r['name']}》** | YouTube"
-            if lang:
-                head += f"（{lang}）"
+            title = prefer_english_name(r["name"], r.get("en_name"))
+            # 具体高播语种：优先「达到高播门槛的语种」列表，缺失时回退到播放量最大语种
+            langs = r.get("hot_langs") or ([r["top_lang"]] if r.get("top_lang") else [])
+            lang_txt = " / ".join(langs)
+            head = f"* **《{title}》** | YouTube"
+            if lang_txt:
+                head += f" · {lang_txt}"
             L.append(head)
-            L.append(f"  * **异动信号**：YouTube 渠道热度破圈（进入高播梯队）")
-            L.append(f"  * **量级参考**：累计播放 **{mask_play(r['play'])}** | 近期增量 **{mask_delta(None)}**")
+            # 播放表现：累计播放必有；近期增量仅当 >0 时拼接，否则整段省略
+            perf = f"* **播放表现**：累计播放 **{mask_play(r['play'])}**"
+            delta = r.get("delta")
+            if delta is not None and delta > 0:
+                perf += f" | 近期增量 **{mask_delta(delta)}**"
+            L.append(perf)
             L.append("")
 
     # 卡片在第三板块内容结束后直接收尾，底部不附加分割线/提示语/备注
