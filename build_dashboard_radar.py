@@ -37,12 +37,12 @@ def main():
             "tier_b": [clean(r) for r in hb],
         },
         "dim2_tt": {
-            "a_threshold": tt_th,
+            "s_threshold": tt_th,  # 维度二达标线改为 S 级
             "reached": [clean(r) for r in tt_ok],
             "surge": [clean(r) for r in tt_up],
         },
         "dim3_organic": {
-            "a_threshold": org_th,
+            "a_threshold": org_th,  # 维度三 YT爆款剧播报：A 级及以上
             "reached": [clean(r) for r in org_ok],
         },
     }
@@ -54,13 +54,13 @@ def main():
         d["meta"]["source_file"] = "数据总表（飞书 Wiki）"
         d["meta"]["feishu_status"] = "CONNECTED"
         d["meta"]["feishu_wiki"] = M.WIKI_URL
-        d["meta"]["radar_rule"] = "三维度监控（IAP起量 / TT原生爆款 / 自然流达标）"
+        d["meta"]["radar_rule"] = "三维度监控（IAP起量 / TT原生爆款S级 / YT爆款剧A级）"
     json.dump(d, open(DATA, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
     print("data.json radar 已更新:")
     print(f"  维度一 档位A {len(ha)} / 档位B {len(hb)}")
-    print(f"  维度二 达标 {len(tt_ok)} / 爆量 {len(tt_up)}（A级阈值 {tt_th:,}）")
-    print(f"  维度三 达标 {len(org_ok)}（A级阈值 {org_th:,}）")
+    print(f"  维度二 达标 {len(tt_ok)} / 爆量 {len(tt_up)}（S级阈值 {tt_th:,}）")
+    print(f"  维度三 YT爆款达标 {len(org_ok)}（A级阈值 {org_th:,}）")
     print(f"  文件: {DATA}")
 
 

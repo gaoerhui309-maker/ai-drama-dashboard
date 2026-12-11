@@ -5,29 +5,34 @@
 ================================================================
 数据源：飞书「数据总表」（wiki ZumKw1hVsi9WDjkkyKucNTasn7c
          -> spreadsheet Zm3xsDdpRhENHxteNATcE2Zun0f）
-读取表：
+说明：用户所指「全剧」统一明细表在工作簿中不存在，实际按三张真实表分维度取数：
   1) CHe4oP  海外ai本土剧-IAP   -> 维度一 IAP 起量信号
   2) YbneOB  全剧目-IAA（TT端原生有效播放量，含两期）-> 维度二 TT端原生爆款
-  3) GR7ek8  全剧目-自然流（YT有效播放量，多语种行）-> 维度三 自然流达标
-  4) 6KKK6g  分渠道播放分级标准  -> A 级及以上播放量阈值字典
+  3) GR7ek8  全剧目-自然流（YT有效播放量，多语种行）-> 维度三 YT爆款剧播报
+  4) 6KKK6g  分渠道播放分级标准  -> S/A 级播放量阈值字典
 
 三维度规则：
   维度一（海外AI本土剧 IAP 起量，OR）：
     档位A 早期黑马：上线天数 0-3 且 总消耗>1000 且 ROI>50%
     档位B 中期放量：上线天数 4-7 且 总消耗>5000 且 ROI>60%
   维度二（TT端原生爆款，OR）：
-    规则1 达标：播放量 >= 该渠道 A 级阈值（动态查分级标准）
+    规则1 达标：播放量 >= 该渠道 S 级阈值（动态查分级标准，TT端原生 1000W+）
     规则2 增量预警：本周期播放量 - 上周期播放量 > 1,000,000
-  维度三（自然流达标）：
-    播放量 >= 对应渠道 A 级及以上阈值
+  维度三（自然流 YT爆款剧，A 级及以上）：
+    播放量 >= 对应渠道 A 级阈值（YT 10万 ≤ x < 50万）
 
 数据清洗：剔除 消耗/ROI/播放量 核心指标缺失、空值、明显异常（负值/非法）的剧目。
 
 用法：
-  python3 monitor_overseas_radar.py                    # 读取+清洗+筛选+播报+发群卡片
+  python3 monitor_overseas_radar.py                    # 读取+清洗+筛选+播报+按 TEST_MODE 发送
   python3 monitor_overseas_radar.py --no-send          # 只打印播报，不发送
   python3 monitor_overseas_radar.py --print-map        # 只打印字段映射核对结果
-  python3 monitor_overseas_radar.py --chat-id oc_xxx   # 指定群 chat_id
+  python3 monitor_overseas_radar.py --chat-id oc_xxx   # 指定群 chat_id（TEST_MODE=false 时生效）
+  python3 monitor_overseas_radar.py --user-id ou_xxx   # 指定单聊 open_id（TEST_MODE=true 时生效）
+
+发送目标由 .env 的 TEST_MODE 控制（默认 true）：
+  TEST_MODE=true  -> 强制锁定单聊（open_id），任何 chat_id 群发都会被硬拒绝
+  TEST_MODE=false -> 切回业务群（运营小组）播报
 
 依赖：lark-cli（已登录）。全程只读表格，不做任何写入修改。
 """
@@ -57,22 +62,62 @@ SHEETS = {
 }
 
 DEFAULT_GROUP_CHAT_ID = "oc_ed89db25fce6fb389e194e83d01c55eb"  # 运营小组
-DEFAULT_USER_ID = "ou_610cfb85092d44e43cfc9d9f1b29569b"        # 高尔慧
+
+
+def _load_env(path=None):
+    """读取脚本同目录 .env（简单 KEY=VALUE 解析），不覆盖已存在的环境变量。"""
+    path = path or (Path(__file__).parent / ".env")
+    cfg = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            cfg[k.strip()] = v.strip().strip('"').strip("'")
+    return cfg
+
+
+_ENV_FILE = _load_env()
+
+
+def _env_bool(name, default=False):
+    v = os.environ.get(name, _ENV_FILE.get(name))
+    if v is None:
+        return default
+    return str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+# 测试模式：true=只发单聊给 DEFAULT_USER_ID；false=发业务群
+TEST_MODE = _env_bool("TEST_MODE", default=True)
+DEFAULT_USER_ID = (os.environ.get("TEST_USER_OPEN_ID") or _ENV_FILE.get("TEST_USER_OPEN_ID")
+                   or "ou_610cfb85092d44e43cfc9d9f1b29569b")  # 高尔慧
 
 # 字段映射核对（表头实际列名）
 FIELD_MAP = {
+    "_说明": "工作簿中不存在名为「全剧」的 sheet；按三张真实表分维度取数（用户已确认此映射）",
     "6KKK6g": {
-        "TT端原生": {"级别列": "A列(第1列)", "阈值列": "B列(第2列)", "A级": "100W-1000W -> 1,000,000"},
-        "TT小程序": {"级别列": "C列(第3列)", "阈值列": "D列(第4列)", "A级": "50W-100W -> 500,000"},
-        "YT渠道":   {"级别列": "E列(第5列)", "阈值列": "F列(第6列)", "A级": "10万≤x<50万 -> 100,000"},
+        "TT端原生": {"级别列": "A列(第1列)", "阈值列": "B列(第2列)",
+                 "S级": "1000W+ -> 10,000,000（维度二达标线）", "A级": "100W-1000W -> 1,000,000"},
+        "TT小程序": {"级别列": "C列(第3列)", "阈值列": "D列(第4列)",
+                 "S级": "100W+ -> 1,000,000", "A级": "50W-100W -> 500,000"},
+        "YT渠道": {"级别列": "E列(第5列)", "阈值列": "F列(第6列)",
+                 "S级": "≥50万 -> 500,000", "A级": "10万≤x<50万 -> 100,000（维度三达标线）"},
     },
-    "CHe4oP": ["截至日期","海外计划上线剧名","授权范围","首发上线日期","IAA日期",
+    "CHe4oP": {"用途": "维度一 IAP起量信号（海外ai本土剧）",
+             "列": ["截至日期","海外计划上线剧名","授权范围","首发上线日期","IAA日期",
                "投放时间（发布时间）","播放量","均看时长(分)","总收入","总消耗",
                "CPI","ROI","ROI0","ROI3","ROI7","备注"],
-    "YbneOB": ["海外计划上线剧名","首发上线日期","IAA日期","上周期(11/30)TT端原生播放量",
+             "关键列": {"剧名":"B列(idx1)","首发上线日期":"D列(idx3)","播放量":"G列(idx6)",
+                       "总消耗":"J列(idx9)","ROI":"L列(idx11)","ROI0":"M列(idx12)"}},
+    "YbneOB": {"用途": "维度二 TT端原生爆款（含两期快照）",
+             "列": ["海外计划上线剧名","首发上线日期","IAA日期","上周期(11/30)TT端原生播放量",
                "本周期(12/7)TT端原生播放量","备注"],
-    "GR7ek8": ["统计日期","剧目类型","首发上线日期","海外计划上线剧名","语种",
+             "关键列": {"剧名":"A列(idx0)","上周期":"D列(idx3)","本周期":"E列(idx4)"}},
+    "GR7ek8": {"用途": "维度三 YT爆款剧播报（自然流，多语种行按剧聚合）",
+             "列": ["统计日期","剧目类型","首发上线日期","海外计划上线剧名","语种",
                "YT有效播放量","均看时长(分)"],
+             "关键列": {"剧目类型":"B列(idx1)","剧名":"D列(idx3)","YT有效播放量":"F列(idx5)"}},
 }
 
 
@@ -189,26 +234,46 @@ def wan(v):
 
 # ---------------- 分级标准字典 ----------------
 def parse_rules(rule_rows):
-    """从 6KKK6g 解析各渠道 A 级播放量阈值（含兜底值）"""
-    thresholds = {"TT端原生": 1_000_000, "TT小程序": 500_000, "YT渠道": 100_000}
-    # A级行：TT端原生 100W-1000W / TT小程序 50W-100W / YT A级 10万≤x<50万
-    a_tt = a_mp = a_yt = None
+    """从 6KKK6g 解析各渠道 S/A 级播放量阈值（含兜底值）。
+
+    返回 dict：
+      TT原生_S / TT小程序_S / YT_S  —— 维度二 TT端原生用 S 级
+      TT原生_A / TT小程序_A / YT_A  —— 维度三 YT爆款用 A 级
+      TT端原生 / TT小程序 / YT渠道  —— 兼容旧键名（= S 级，供 build 脚本读取）
+    """
+    thresholds = {
+        "TT原生_S": 10_000_000, "TT小程序_S": 1_000_000, "YT_S": 500_000,
+        "TT原生_A": 1_000_000, "TT小程序_A": 500_000, "YT_A": 100_000,
+    }
+    def lower_bound(text):
+        """从 '1000W+' / '100W-1000W' / '10万≤x<50万' / '≥50万' 提取下限数值。"""
+        s = str(text or "")
+        m = re.search(r"(\d+(?:\.\d+)?)\s*([Ww万])", s)
+        if not m:
+            return None
+        v = float(m.group(1)) * 10000
+        return int(v)
+
     for rn, r in rule_rows:
         if len(r) < 6:
             continue
-        # row4: S,1000W+,S,100W+,S级,≥50万 ; row5: A,100W-1000W,A,50W-100W,A级,10万≤播放量＜50万
-        if r[0].strip() == "A" and "100W" in r[1]:
-            a_tt = 1_000_000
-        if len(r) > 3 and r[2].strip() == "A" and "50W" in r[3]:
-            a_mp = 500_000
-        if len(r) > 5 and r[4].strip() == "A级" and "10" in r[5]:
-            a_yt = 100_000
-    if a_tt:
-        thresholds["TT端原生"] = a_tt
-    if a_mp:
-        thresholds["TT小程序"] = a_mp
-    if a_yt:
-        thresholds["YT渠道"] = a_yt
+        lvl = r[0].strip().upper()          # S / A / B / C
+        lvl_yt = r[4].strip().upper()       # S级 / A级 / B级 / C级
+        if lvl in ("S", "A"):
+            v = lower_bound(r[1])
+            if v is not None:
+                thresholds[f"TT原生_{lvl}"] = v
+            v2 = lower_bound(r[3])
+            if v2 is not None:
+                thresholds[f"TT小程序_{lvl}"] = v2
+        if lvl_yt in ("S级", "A级", "S", "A"):
+            v3 = lower_bound(r[5])
+            if v3 is not None:
+                thresholds[f"YT_{lvl_yt[0]}"] = v3
+    # 兼容旧键名（维度二改用 S 级）
+    thresholds["TT端原生"] = thresholds["TT原生_S"]
+    thresholds["TT小程序"] = thresholds["TT小程序_S"]
+    thresholds["YT渠道"] = thresholds["YT_S"]
     return thresholds
 
 
@@ -254,7 +319,8 @@ def dim1_iap(iap_rows):
 
 # ---------------- 维度二：TT端原生爆款 ----------------
 def dim2_tt(iaa_rows, thresholds):
-    a_th = thresholds.get("TT端原生", 1_000_000)
+    # 维度二达标线改为 S 级（TT端原生 1000W+）
+    a_th = thresholds.get("TT原生_S", 10_000_000)
     # YbneOB: r[0]剧名 r[1]首发 r[2]IAA日期 r[3]上周期 r[4]本周期 r[5]备注
     agg = defaultdict(lambda: {"prev": 0.0, "cur": 0.0, "launch": "", "n": 0})
     for rn, r in iaa_rows[2:]:
@@ -290,7 +356,8 @@ def dim2_tt(iaa_rows, thresholds):
 
 # ---------------- 维度三：自然流达标 ----------------
 def dim3_organic(organic_rows, thresholds):
-    a_th = thresholds.get("YT渠道", 100_000)
+    # 维度三 YT爆款剧播报：A 级及以上（YT A级 10万 ≤ x < 50万）
+    a_th = thresholds.get("YT_A", 100_000)
     # GR7ek8: r[1]剧目类型 r[2]首发 r[3]剧名 r[4]语种 r[5]YT有效播放量
     agg = defaultdict(lambda: {"play": 0.0, "type": "", "launch": "", "langs": 0})
     for rn, r in organic_rows[3:]:
@@ -345,11 +412,11 @@ def build_report(d1, d2, d3):
     L.append("")
 
     # 维度二
-    L.append(f"### 🔥 维度二｜TT端原生爆款监控（A级阈值 {wan(tt_th)}）")
+    L.append(f"### 📺 维度二｜TT端原生爆款剧监控（S级阈值 {wan(tt_th)}）")
     if not tt_ok and not tt_up:
         L.append("（本维度暂无命中剧目）")
     if tt_ok:
-        L.append(f"**规则1·达标播报（播放量≥A级）— {len(tt_ok)} 部**")
+        L.append(f"**规则1·达标播报（播放量≥S级）— {len(tt_ok)} 部**")
         for i, r in enumerate(tt_ok[:15], 1):
             L.append(f"{i}. **《{r['name']}》** — TT原生播放 **{wan(r['cur'])}**")
         if len(tt_ok) > 15:
@@ -363,7 +430,7 @@ def build_report(d1, d2, d3):
     L.append("")
 
     # 维度三
-    L.append(f"### 🌊 维度三｜自然流达标监控（YT A级阈值 {wan(org_th)}）")
+    L.append(f"### 🎺 维度三｜YT爆款剧播报（自然流·A级及以上，阈值 {wan(org_th)}）")
     if not org_ok:
         L.append("（本维度暂无命中剧目）")
     else:
@@ -378,18 +445,39 @@ def build_report(d1, d2, d3):
     return "\n".join(L)
 
 
-def send_group_card(report, chat_id):
+def send_card(report, chat_id=None, user_id=None):
+    """发送播报卡片：user_id -> 单聊(open_id)；chat_id -> 群聊。二者互斥。
+
+    【硬闸】TEST_MODE=true 时，任何 chat_id（群聊）发送都会被拒绝，
+    只能发到 user_id 单聊，杜绝测试期误发工作群。
+    """
+    if TEST_MODE:
+        if chat_id:
+            raise PermissionError(
+                f"TEST_MODE=true：拒绝向任何群聊发送（已拦截 chat_id={chat_id}）。"
+                f"测试期仅允许单聊 open_id={DEFAULT_USER_ID}。")
+        if not user_id:
+            raise PermissionError("TEST_MODE=true：必须指定 user_id（单聊 open_id）")
+        user_id = DEFAULT_USER_ID  # 强制锁定为本人，忽略外部传入
+    if bool(chat_id) == bool(user_id):
+        raise ValueError("send_card 必须且只能指定 chat_id / user-id 之一")
     cwd = Path.cwd()
     with tempfile.NamedTemporaryFile("w", suffix=".md", dir=cwd, delete=False, encoding="utf-8") as f:
         f.write(report)
         tmpname = os.path.basename(f.name)
     try:
-        key = f"radar-{datetime.now().strftime('%Y%m%d%H%M%S')}-{abs(hash(chat_id)) % 10000}"
-        r = run_cli(["im", "+messages-send", "--chat-id", chat_id,
-                     "--markdown", "@./" + tmpname, "--as", "bot",
+        if user_id:
+            target_args = ["--user-id", user_id]
+            target_label = f"单聊 {user_id}"
+        else:
+            target_args = ["--chat-id", chat_id]
+            target_label = f"群聊 {chat_id}"
+        key = f"radar-{datetime.now().strftime('%Y%m%d%H%M%S')}-{abs(hash(target_label)) % 10000}"
+        r = run_cli(["im", "+messages-send"] + target_args +
+                    ["--markdown", "@./" + tmpname, "--as", "bot",
                      "--idempotency-key", key, "--format", "json"])
         if not r.get("ok"):
-            raise RuntimeError(f"飞书群发送失败: {r.get('error', {})}")
+            raise RuntimeError(f"飞书发送失败({target_label}): {r.get('error', {})}")
         return r.get("data", {})
     finally:
         try:
@@ -402,9 +490,14 @@ def main():
     ap = argparse.ArgumentParser(description="海外剧目数据雷达 · 三维度监控")
     ap.add_argument("--no-send", action="store_true", help="只打印播报，不发送")
     ap.add_argument("--print-map", action="store_true", help="只打印字段映射核对结果")
-    ap.add_argument("--chat-id", default=DEFAULT_GROUP_CHAT_ID, help="播报群 chat_id")
+    ap.add_argument("--chat-id", default=DEFAULT_GROUP_CHAT_ID, help="播报群 chat_id（TEST_MODE=false 时生效）")
+    ap.add_argument("--user-id", default=DEFAULT_USER_ID, help="测试模式单聊 open_id（TEST_MODE=true 时生效）")
     ap.add_argument("--cache-dir", help="读取表格数据的本地缓存目录（调试用）")
     args = ap.parse_args()
+
+    mode_desc = (f"TEST_MODE=true → 强制锁定单聊 {DEFAULT_USER_ID}（群发已硬禁止）" if TEST_MODE
+                 else f"TEST_MODE=false → 发业务群 {args.chat_id}")
+    print(f"=== 发送模式: {mode_desc} ===", file=sys.stderr)
 
     if args.print_map:
         print("=== 字段映射核对结果 ===")
@@ -413,7 +506,7 @@ def main():
 
     rule_rows = fetch_sheet(SHEETS["rule"], args.cache_dir)
     thresholds = parse_rules(rule_rows)
-    print("=== 分级标准 A 级阈值 ===", json.dumps(thresholds, ensure_ascii=False), file=sys.stderr)
+    print("=== 分级标准阈值（S/A）===", json.dumps(thresholds, ensure_ascii=False), file=sys.stderr)
 
     d1 = dim1_iap(fetch_sheet(SHEETS["iap"], args.cache_dir))
     d2 = dim2_tt(fetch_sheet(SHEETS["iaa"], args.cache_dir), thresholds)
@@ -427,8 +520,13 @@ def main():
     print(f"\n简报已保存: {out}", file=sys.stderr)
 
     if not args.no_send:
-        sent = send_group_card(report, args.chat_id)
-        print(f"飞书群卡片已发送: chat_id={args.chat_id} message_id={sent.get('message_id')}", file=sys.stderr)
+        if TEST_MODE:
+            tagged = "🧪 **【个人私信测试模式·仅发本人单聊，未发任何工作群】**\n" + report
+            sent = send_card(tagged, user_id=DEFAULT_USER_ID)
+            print(f"[TEST_MODE] 本人单聊卡片已发送: open_id={DEFAULT_USER_ID} message_id={sent.get('message_id')}", file=sys.stderr)
+        else:
+            sent = send_card(report, chat_id=args.chat_id)
+            print(f"[正式模式] 业务群卡片已发送: chat_id={args.chat_id} message_id={sent.get('message_id')}", file=sys.stderr)
 
 
 if __name__ == "__main__":

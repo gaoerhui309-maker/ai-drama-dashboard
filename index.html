@@ -176,8 +176,8 @@
   <section class="view" id="view-radar">
     <div class="grid g3 mb16">
       <div class="card"><div class="kpi-label">📶 IAP起量命中</div><div class="kpi-val" id="r-k1">—</div><div class="kpi-hint">档位A + 档位B</div></div>
-      <div class="card"><div class="kpi-label">🔥 TT原生爆款</div><div class="kpi-val" id="r-k2">—</div><div class="kpi-hint">达标 + 爆量预警</div></div>
-      <div class="card"><div class="kpi-label">🌊 自然流达标</div><div class="kpi-val" id="r-k3">—</div><div class="kpi-hint">YT 播放量 ≥ A级</div></div>
+      <div class="card"><div class="kpi-label">📺 TT原生爆款</div><div class="kpi-val" id="r-k2">—</div><div class="kpi-hint">S级达标 + 爆量预警</div></div>
+      <div class="card"><div class="kpi-label">🎺 YT爆款剧</div><div class="kpi-val" id="r-k3">—</div><div class="kpi-hint">自然流 ≥ A级</div></div>
     </div>
     <div class="card mb16">
       <div class="card-title">🛰️ 海外剧目数据雷达 · 三维度监控<span class="sub" id="r-meta">数据源：飞书数据总表</span></div>
@@ -508,7 +508,7 @@ function renderActive() {
 }
 
 /* ---------------- 1.5 数据雷达（三维度监控） ---------------- */
-const RADAR_TABS = ['IAP起量信号', 'TT原生爆款', '自然流达标'];
+const RADAR_TABS = ['IAP起量信号', 'TT端原生爆款', 'YT爆款剧播报'];
 function radarTable(cols, rows) {
   if (!rows.length) return '<div class="empty">本维度暂无命中剧目</div>';
   const head = '<tr>' + cols.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr>';
@@ -524,7 +524,7 @@ function renderRadar() {
   $('r-k1').textContent = d1a.length + d1b.length;
   $('r-k2').textContent = d2r.length + ' / ' + d2s.length;
   $('r-k3').textContent = d3r.length;
-  $('r-meta').textContent = '数据源：飞书数据总表 · 截至 ' + (R.asof || '—') + ' · 阈值 TT原生 ' + wan(R.thresholds?.TT端原生) + ' / YT ' + wan(R.thresholds?.YT渠道);
+  $('r-meta').textContent = '数据源：飞书数据总表 · 截至 ' + (R.asof || '—') + ' · 阈值 TT原生S级 ' + wan(R.thresholds?.TT原生_S) + ' / YTA级 ' + wan(R.thresholds?.YT_A);
   $('radar-tabs').innerHTML = RADAR_TABS.map(t => '<button class="tab ' + (state.radarTab === t ? 'active' : '') + '" data-tab="' + esc(t) + '" type="button">' + esc(t) + '</button>').join('');
   let html = '';
   if (state.radarTab === 'IAP起量信号') {
@@ -534,13 +534,13 @@ function renderRadar() {
     html += '<div style="font-size:12px;color:#64748B;margin:14px 0 6px">档位B｜上线 4-7 天 · 消耗&gt;5000 且 ROI&gt;60%</div>';
     html += radarTable(['剧名','上线天','授权','总消耗','ROI','ROI0'],
       d1b.map(r => [esc(short(r.name,42)), r.days, esc(r.auth), money(r.cost), pct100(r.roi) + '%', pct100(r.roi0) + '%']));
-  } else if (state.radarTab === 'TT原生爆款') {
-    html += '<div style="font-size:12px;color:#64748B;margin-bottom:6px">规则1｜TT端原生播放量 ≥ A级 ' + wan(R.dim2_tt?.a_threshold) + ' · 共 ' + d2r.length + ' 部</div>';
+  } else if (state.radarTab === 'TT端原生爆款') {
+    html += '<div style="font-size:12px;color:#64748B;margin-bottom:6px">规则1｜TT端原生播放量 ≥ S级 ' + wan(R.dim2_tt?.s_threshold) + ' · 共 ' + d2r.length + ' 部</div>';
     html += radarTable(['剧名','本周期播放','上周期播放'], d2r.map(r => [esc(short(r.name,44)), wan(r.cur), wan(r.prev)]));
     html += '<div style="font-size:12px;color:#64748B;margin:14px 0 6px">规则2｜爆量预警 · 单周期新增 &gt; 100万 · 共 ' + d2s.length + ' 部</div>';
     html += radarTable(['剧名','本周期','上周期','新增'], d2s.map(r => [esc(short(r.name,44)), wan(r.cur), wan(r.prev), '<span class="win">+' + wan(r.delta) + '</span>']));
   } else {
-    html += '<div style="font-size:12px;color:#64748B;margin-bottom:6px">自然流｜YT 播放量 ≥ A级 ' + wan(R.dim3_organic?.a_threshold) + ' · 共 ' + d3r.length + ' 部</div>';
+    html += '<div style="font-size:12px;color:#64748B;margin-bottom:6px">自然流｜YT 播放量 ≥ A级 ' + wan(R.dim3_organic?.a_threshold) + ' · 共 ' + d3r.length + ' 部（YT爆款剧）</div>';
     html += radarTable(['剧名','类型','语种数','YT播放量'], d3r.map(r => [esc(short(r.name,44)), esc(r.type), r.langs, wan(r.play)]));
   }
   $('radar-body').innerHTML = html;
