@@ -80,6 +80,13 @@ def _load_env(path=None):
 
 _ENV_FILE = _load_env()
 
+# 维度三活跃过滤窗口（天）：自然流表为单期快照（仅 2026/12/07 一列），
+# 无本/上周期增量列、无在投状态列，故以「首发上线日期距今 <= N 天」
+# 作为“近期活跃/在投”代理，排除已停更的僵尸老剧。可用 .env ORGANIC_ACTIVE_DAYS 覆盖。
+ASOF_DATE = datetime(2026, 12, 7)          # 自然流表统计日期（活跃度计算基准）
+ORGANIC_ACTIVE_DAYS = int(os.environ.get("ORGANIC_ACTIVE_DAYS")
+                          or _ENV_FILE.get("ORGANIC_ACTIVE_DAYS") or "30")
+
 
 def _env_bool(name, default=False):
     v = os.environ.get(name, _ENV_FILE.get(name))
@@ -114,10 +121,12 @@ FIELD_MAP = {
              "列": ["海外计划上线剧名","首发上线日期","IAA日期","上周期(11/30)TT端原生播放量",
                "本周期(12/7)TT端原生播放量","备注"],
              "关键列": {"剧名":"A列(idx0)","上周期":"D列(idx3)","本周期":"E列(idx4)"}},
-    "GR7ek8": {"用途": "维度三 YT爆款剧播报（自然流，多语种行按剧聚合）",
+    "GR7ek8": {"用途": "维度三 YT爆款剧播报（自然流，剧名前向填充+多语种汇总去重；活跃窗口过滤）",
              "列": ["统计日期","剧目类型","首发上线日期","海外计划上线剧名","语种",
                "YT有效播放量","均看时长(分)"],
-             "关键列": {"剧目类型":"B列(idx1)","剧名":"D列(idx3)","YT有效播放量":"F列(idx5)"}},
+             "关键列": {"剧目类型":"B列(idx1)","剧名":"D列(idx3，仅剧首行有值需前向填充)",
+                        "语种":"E列(idx4，含“小计”行需跳过)","YT有效播放量":"F列(idx5)"},
+             "活跃口径": f"单期快照无增量列，以首发上线距统计日<= {ORGANIC_ACTIVE_DAYS}天为活跃代理(ORGANIC_ACTIVE_DAYS可配)"},
 }
 
 
@@ -321,6 +330,8 @@ def parse_rules(rule_rows):
     thresholds["TT端原生"] = thresholds["TT原生_S"]
     thresholds["TT小程序"] = thresholds["TT小程序_S"]
     thresholds["YT渠道"] = thresholds["YT_S"]
+    # 【强制校验】YouTube A级阈值必须为正数，否则拒绝运行（防止 0 阈值放行全表）
+    check_threshold(thresholds.get("YT_A"), "YT_A（YouTube A级阈值）")
     return thresholds
 
 
@@ -402,36 +413,79 @@ def dim2_tt(iaa_rows, thresholds):
 
 
 # ---------------- 维度三：自然流达标 ----------------
+def check_threshold(value, label):
+    """强制阈值合法性校验：<=0 或为空直接抛错，严禁按 0 阈值放行全表数据"""
+    if value is None or value == "":
+        raise ValueError(f"❌ 阈值校验失败：{label} 解析为空！拒绝以 0 阈值放行全表数据。")
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"❌ 阈值校验失败：{label}={value!r} 非数值！拒绝放行全表数据。")
+    if v <= 0:
+        raise ValueError(f"❌ 阈值校验失败：{label}={v} <= 0！拒绝以 0 阈值放行全表数据。")
+    return v
+
+
 def dim3_organic(organic_rows, thresholds):
-    # 维度三 YT爆款剧播报：A 级及以上（YT A级 10万 ≤ x < 50万）
-    a_th = thresholds.get("YT_A", 100_000)
-    # GR7ek8: r[1]剧目类型 r[2]首发 r[3]剧名 r[4]语种 r[5]YT有效播放量
-    agg = defaultdict(lambda: {"play": 0.0, "type": "", "launch": "", "langs": 0})
+    """维度三 YT爆款剧播报（A级及以上）。
+
+    修复要点（2026-12-11）：
+      1) 阈值合法性强制校验，<=0/空直接抛错；
+      2) 剧名只在该剧“首行”出现，其余语种行剧名为空 —— 采用前向填充，
+         把同一剧的所有语种播放量汇总，杜绝“只用首行语种判断”；
+      3) 跳过“小计”行，避免重复累计（每剧的小计=各语种之和，已交叉校验一致）；
+      4) 活跃过滤：自然流表为单期快照，无本/上周期增量列、无在投状态列，
+         以「首发上线日期距统计日 <= ORGANIC_ACTIVE_DAYS 天」作为活跃代理，
+         排除停更僵尸老剧；
+      5) 严格按去重后的剧目部数统计。
+    """
+    a_th = check_threshold(thresholds.get("YT_A"), "YT_A（YouTube A级阈值）")
+
+    # GR7ek8: r[1]剧目类型 r[2]首发 r[3]剧名(仅首行) r[4]语种 r[5]YT有效播放量
+    agg = {}
+    cur = None  # 前向填充的当前剧名
     for rn, r in organic_rows[3:]:
         if len(r) < 6:
             continue
-        name = r[3].strip()
-        if not name:
+        if r[3].strip():                # 剧名首行 -> 切换当前剧
+            cur = r[3].strip()
+        if not cur:
+            continue
+        lang = r[4].strip()
+        if lang == "小计":              # 跳过小计行，避免重复累计
             continue
         p = num(r[5])
-        if p is None:
-            continue  # 播放缺失剔除
-        a = agg[name]
+        if p is None or p < 0:          # 播放缺失/异常剔除
+            continue
+        if cur not in agg:
+            agg[cur] = {"play": 0.0, "type": "", "launch": "", "langs": 0}
+        a = agg[cur]
         a["play"] += p
         a["langs"] += 1
-        if not a["type"]:
+        if not a["type"] and r[1].strip():
             a["type"] = r[1].strip()
-        if not a["launch"]:
+        if not a["launch"] and r[2].strip():
             a["launch"] = r[2].strip()
-    hits = []
+
+    total_unique = len(agg)             # 去重后的剧目部数
+    hits, active_n, stale_n = [], 0, 0
     for name, a in agg.items():
         if not clean_ok(None, None, a["play"], need_cost=False, need_play=True):
             continue
-        if a["play"] >= a_th:
-            hits.append({"name": name, "play": a["play"], "type": a["type"],
-                         "launch": a["launch"], "langs": a["langs"]})
+        if a["play"] < a_th:
+            continue
+        # 活跃过滤：以首发上线天数作为“近期活跃/在投”代理
+        launch_d = parse_launch_date(a["launch"])
+        days = (ASOF_DATE - launch_d).days if launch_d else None
+        if days is None or days < 0 or days > ORGANIC_ACTIVE_DAYS:
+            stale_n += 1
+            continue
+        active_n += 1
+        hits.append({"name": name, "play": a["play"], "type": a["type"],
+                     "launch": a["launch"], "langs": a["langs"], "days": days})
+
     hits.sort(key=lambda x: -x["play"])
-    return hits, a_th, len(agg)
+    return hits, a_th, total_unique, {"active": active_n, "stale": stale_n}
 
 
 # ---------------- 播报生成 ----------------
@@ -442,7 +496,7 @@ MAX_PER_DIM = 8               # 每维度卡片最多展示条数（其余引导
 def build_report(d1, d2, d3):
     ha, hb, d1_total = d1
     tt_ok, tt_up, tt_th, tt_total = d2
-    org_ok, org_th, org_total = d3
+    org_ok, org_th, org_total, org_stat = d3
 
     # 各维度总数（TT 按剧名去重：达标/爆量重叠只算一部）
     iap_total = len(ha) + len(hb)
@@ -515,14 +569,15 @@ def build_report(d1, d2, d3):
 
     # ================= 3️⃣ 自然流达标剧 =================
     L.append(f"### 3️⃣ 自然流达标剧监控 🌱（共 {org_count} 部）")
+    L.append(f"（口径：YT累计播放 ≥ A级 {mask_play(org_th)}，仅统计近 {ORGANIC_ACTIVE_DAYS} 天内上线/活跃剧目，已排除 {org_stat['stale']} 部停更老剧）")
     if org_count == 0:
         L.append("今日暂无新增自然流破圈剧目")
     else:
         action_org = "免费流量池承接良好，注意关注后续长尾留存及跨渠道复制机会"
         for r in org_ok[:MAX_PER_DIM]:
             L.append(f"* **《{r['name']}》** | 自然流·YT")
-            L.append(f"  * **异动信号**：自然流表现突出（持续走高）")
-            L.append(f"  * **量级参考**：当前播放量级 **{mask_play(r['play'])}** ｜ 近期保持正向增长")
+            L.append(f"  * **异动信号**：自然流表现突出（上线约 {r['days']} 天，近期活跃）")
+            L.append(f"  * **量级参考**：当前播放量级 **{mask_play(r['play'])}**")
             L.append(f"  * **重点注意**：{action_org}")
             L.append("")
         if len(org_ok) > MAX_PER_DIM:
@@ -596,11 +651,35 @@ def main():
 
     rule_rows = fetch_sheet(SHEETS["rule"], args.cache_dir)
     thresholds = parse_rules(rule_rows)
+    check_threshold(thresholds.get("YT_A"), "YT_A（YouTube A级阈值）")
     print("=== 分级标准阈值（S/A）===", json.dumps(thresholds, ensure_ascii=False), file=sys.stderr)
 
     d1 = dim1_iap(fetch_sheet(SHEETS["iap"], args.cache_dir))
     d2 = dim2_tt(fetch_sheet(SHEETS["iaa"], args.cache_dir), thresholds)
-    d3 = dim3_organic(fetch_sheet(SHEETS["organic"], args.cache_dir), thresholds)
+    organic_rows = fetch_sheet(SHEETS["organic"], args.cache_dir)
+    d3 = dim3_organic(organic_rows, thresholds)
+
+    # ---- 维度三诊断：阈值 / 播放量原始格式 / 前5条命中（用户排查要求）----
+    org_ok, org_th, org_total, org_stat = d3
+    print("\n========== 维度三(YT)排查诊断 ==========", file=sys.stderr)
+    # 1) 实际解析的 YouTube A级阈值原文 + 数值
+    yt_rule_text = ""
+    for _rn, _r in rule_rows:
+        if len(_r) >= 6 and "A级" in _r[4]:
+            yt_rule_text = _r[5]
+            break
+    print(f"[阈值] 分级标准YT A级原文 = {yt_rule_text!r} -> 解析数值 = {org_th:,}", file=sys.stderr)
+    # 2) 播放量列原始格式样本（确认非“50万当成50/0”的单位Bug）
+    samples = [r[5] for _rn, r in organic_rows[3:] if len(r) > 5 and r[5].strip() and "小计" not in r[4]][:5]
+    parsed = [num(s) for s in samples]
+    print(f"[播放量原始样本] {samples} -> num()解析 {parsed}", file=sys.stderr)
+    # 3) 去重聚合 / 活跃过滤统计
+    print(f"[去重聚合] 剧目部数(按剧名去重)={org_total} ｜ 达A级且活跃={len(org_ok)} ｜ 达A级但停更老剧排除={org_stat['stale']} ｜ 活跃窗口={ORGANIC_ACTIVE_DAYS}天", file=sys.stderr)
+    # 4) 前5条命中明细
+    print("[前5条命中明细]", file=sys.stderr)
+    for _i, r in enumerate(org_ok[:5], 1):
+        print(f"  {_i}. 《{r['name']}》 play={r['play']:,.0f} 上线{r['days']}天 语种行{r['langs']} 类型={r['type']}", file=sys.stderr)
+    print("==========================================\n", file=sys.stderr)
 
     report = build_report(d1, d2, d3)
     print(report)

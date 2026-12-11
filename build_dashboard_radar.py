@@ -20,7 +20,7 @@ def main():
     thresholds = M.parse_rules(rule_rows)
     ha, hb, d1_total = M.dim1_iap(M.fetch_sheet(M.SHEETS["iap"]))
     tt_ok, tt_up, tt_th, tt_total = M.dim2_tt(M.fetch_sheet(M.SHEETS["iaa"]), thresholds)
-    org_ok, org_th, org_total = M.dim3_organic(M.fetch_sheet(M.SHEETS["organic"]), thresholds)
+    org_ok, org_th, org_total, org_stat = M.dim3_organic(M.fetch_sheet(M.SHEETS["organic"]), thresholds)
 
     def clean(rec):
         return {k: (round(v, 2) if isinstance(v, float) else v) for k, v in rec.items()}
@@ -43,6 +43,8 @@ def main():
         },
         "dim3_organic": {
             "a_threshold": org_th,  # 维度三 YT爆款剧播报：A 级及以上
+            "active_days": M.ORGANIC_ACTIVE_DAYS,
+            "stat": org_stat,
             "reached": [clean(r) for r in org_ok],
         },
     }
@@ -60,7 +62,7 @@ def main():
     print("data.json radar 已更新:")
     print(f"  维度一 档位A {len(ha)} / 档位B {len(hb)}")
     print(f"  维度二 达标 {len(tt_ok)} / 爆量 {len(tt_up)}（S级阈值 {tt_th:,}）")
-    print(f"  维度三 YT爆款达标 {len(org_ok)}（A级阈值 {org_th:,}）")
+    print(f"  维度三 YT爆款达标 {len(org_ok)}（A级阈值 {org_th:,}，活跃窗口{M.ORGANIC_ACTIVE_DAYS}天，排除停更老剧{org_stat['stale']}部）")
     print(f"  文件: {DATA}")
 
 
