@@ -326,6 +326,7 @@ def parse_rules(rule_rows):
     thresholds = {
         "TT原生_S": 10_000_000, "TT小程序_S": 1_000_000, "YT_S": 500_000,
         "TT原生_A": 1_000_000, "TT小程序_A": 500_000, "YT_A": 100_000,
+        "TT原生_B": 100_000, "TT小程序_B": 100_000, "YT_B": 30_000,
     }
     def lower_bound(text):
         """从 '1000W+' / '100W-1000W' / '10万≤x<50万' / '≥50万' 提取下限数值。"""
@@ -341,14 +342,14 @@ def parse_rules(rule_rows):
             continue
         lvl = r[0].strip().upper()          # S / A / B / C
         lvl_yt = r[4].strip().upper()       # S级 / A级 / B级 / C级
-        if lvl in ("S", "A"):
+        if lvl in ("S", "A", "B"):
             v = lower_bound(r[1])
             if v is not None:
                 thresholds[f"TT原生_{lvl}"] = v
             v2 = lower_bound(r[3])
             if v2 is not None:
                 thresholds[f"TT小程序_{lvl}"] = v2
-        if lvl_yt in ("S级", "A级", "S", "A"):
+        if lvl_yt in ("S级", "A级", "B级", "S", "A", "B"):
             v3 = lower_bound(r[5])
             if v3 is not None:
                 thresholds[f"YT_{lvl_yt[0]}"] = v3
@@ -356,9 +357,31 @@ def parse_rules(rule_rows):
     thresholds["TT端原生"] = thresholds["TT原生_S"]
     thresholds["TT小程序"] = thresholds["TT小程序_S"]
     thresholds["YT渠道"] = thresholds["YT_S"]
-    # 【强制校验】YouTube A级阈值必须为正数，否则拒绝运行（防止 0 阈值放行全表）
-    check_threshold(thresholds.get("YT_A"), "YT_A（YouTube A级阈值）")
+    # 【强制校验】各级阈值必须为正数，否则拒绝运行（防止 0 阈值放行全表）
+    for key, label in (("YT_A", "YT A级"), ("YT_B", "YT B级"),
+                       ("TT原生_A", "TT原生 A级"), ("TT原生_B", "TT原生 B级")):
+        check_threshold(thresholds.get(key), f"{label}阈值")
     return thresholds
+
+
+def grade_of(value, prefix, thresholds):
+    """依据播放量返回级别标签 S级/A级/B级/C级（只给标签，不暴露阈值数字）。
+
+    prefix: 'TT原生' 或 'YT'；阈值按 S/A/B 三档下限逐级判定，低于 B 即为 C级。
+    比对值统一为「次/播放量」数值，阈值来自 6KKK6g 分级标准表。
+    """
+    if value is None or value < 0:
+        return "C级"
+    s = check_threshold(thresholds.get(f"{prefix}_S"), f"{prefix} S级阈值")
+    a = check_threshold(thresholds.get(f"{prefix}_A"), f"{prefix} A级阈值")
+    b = check_threshold(thresholds.get(f"{prefix}_B"), f"{prefix} B级阈值")
+    if value >= s:
+        return "S级"
+    if value >= a:
+        return "A级"
+    if value >= b:
+        return "B级"
+    return "C级"
 
 
 # ---------------- 维度一：IAP 起量信号 ----------------
@@ -428,7 +451,8 @@ def dim2_tt(iaa_rows, thresholds):
         if not clean_ok(a["cur"], None, a["cur"], need_cost=False, need_play=True):
             continue
         rec = {"name": name, "cur": a["cur"], "prev": a["prev"],
-               "delta": a["cur"] - a["prev"], "launch": a["launch"]}
+               "delta": a["cur"] - a["prev"], "launch": a["launch"],
+               "grade": grade_of(a["cur"], "TT原生", thresholds)}
         if a["cur"] >= a_th:
             hit_ok.append(rec)
         if rec["delta"] > 1_000_000:
@@ -538,7 +562,8 @@ def dim3_organic(organic_rows, thresholds):
         hits.append({"name": name, "play": a["play"], "type": a["type"],
                      "launch": a["launch"], "langs": a["langs"], "days": days,
                      "top_lang": a["top_lang"], "hot_langs": hot_langs,
-                     "en_name": a["en_name"], "delta": delta})
+                     "en_name": a["en_name"], "delta": delta,
+                     "grade": grade_of(a["play"], "YT", thresholds)})
 
     hits.sort(key=lambda x: -x["play"])
     return hits, a_th, total_unique, {"active": active_n, "stale": stale_n}
@@ -607,16 +632,18 @@ def build_report(d1, d2, d3):
     else:
         merged = {}
         for r in tt_ok:
-            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"], "sigs": []})
-            merged[r["name"]]["sigs"].append("播放量进入高热梯队")
+            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"],
+                                          "grade": r.get("grade", "C级"), "sigs": []})
+            merged[r["name"]]["sigs"].append("达到S级播放表现")
         for r in tt_up:
-            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"], "sigs": []})
+            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"],
+                                          "grade": r.get("grade", "C级"), "sigs": []})
             merged[r["name"]]["delta"] = max(merged[r["name"]]["delta"], r["delta"])
             merged[r["name"]]["sigs"].append("单期热度飙升")
         rank = sorted(merged.items(), key=lambda kv: -kv[1]["cur"])
         for name, info in rank[:MAX_PER_DIM]:
             sig = " + ".join(dict.fromkeys(info["sigs"]))  # 同时命中用 + 连接
-            L.append(f"* **《{name}》** | TT端原生")
+            L.append(f"* **《{name}》** | TT端原生 · **{info['grade']}**")
             L.append(f"  * **异动信号**：{sig}")
             L.append(f"  * **量级参考**：累计播放 **{mask_play(info['cur'])}** | 近期增量 **{mask_delta(info['delta'])}**")
             L.append("")
@@ -635,6 +662,7 @@ def build_report(d1, d2, d3):
             head = f"* **《{title}》** | YouTube"
             if lang_txt:
                 head += f" · {lang_txt}"
+            head += f" · **{r.get('grade', 'C级')}**"
             L.append(head)
             # 播放表现：累计播放必有；近期增量仅当 >0 时拼接，否则整段省略
             perf = f"* **播放表现**：累计播放 **{mask_play(r['play'])}**"
