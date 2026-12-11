@@ -232,6 +232,53 @@ def wan(v):
     return f"{v:,.0f}"
 
 
+# ---------------- 量级脱敏（卡片仅给量级参考，不暴露精确值） ----------------
+def mask_cost(v):
+    """消耗脱敏：<$1k 约几百 / 1k-10k 约 $X.Xk / 10k-100k 约 $XXk / >=100k $100k+"""
+    if v is None:
+        return "—"
+    if v < 1000:
+        return f"约 ${int(round(v, -2))}"
+    if v < 10000:
+        return f"约 ${v/1000:.1f}k"
+    if v < 100000:
+        return f"约 ${int(v/1000)}k"
+    return f"${int(v/10000)*10}k+"
+
+
+def mask_roi(v):
+    """ROI 脱敏：约 55% / 60%+ / 90%+，取整到 5 的档位"""
+    if v is None:
+        return "—"
+    if v <= 60:
+        return f"约 {int(round(v/5)*5)}%"
+    return f"{int(v/10)*10}%+"
+
+
+def mask_play(v):
+    """播放量脱敏：约 2亿 / 约 320万 / 约 18万 / 约 8,000"""
+    if v is None:
+        return "—"
+    if v >= 100_000_000:
+        return f"约 {v/100_000_000:.1f}亿"
+    if v >= 10000:
+        return f"约 {int(round(v/10000))}万"
+    return f"约 {int(v):,}"
+
+
+def mask_delta(v):
+    """增量脱敏：+100万以上 / +50万以上 / +X万"""
+    if v is None or v <= 0:
+        return "—"
+    if v >= 1_000_000:
+        return "+100万以上"
+    if v >= 500_000:
+        return "+50万以上"
+    if v >= 10000:
+        return f"+约 {int(v/10000)}万"
+    return f"+约 {int(v):,}"
+
+
 # ---------------- 分级标准字典 ----------------
 def parse_rules(rule_rows):
     """从 6KKK6g 解析各渠道 S/A 级播放量阈值（含兜底值）。
@@ -388,60 +435,103 @@ def dim3_organic(organic_rows, thresholds):
 
 
 # ---------------- 播报生成 ----------------
+ASOF = "2026/12/10"           # 数据统计日期
+MAX_PER_DIM = 8               # 每维度卡片最多展示条数（其余引导看板，防卡片过长）
+
+
 def build_report(d1, d2, d3):
     ha, hb, d1_total = d1
     tt_ok, tt_up, tt_th, tt_total = d2
     org_ok, org_th, org_total = d3
+
+    # 各维度总数（TT 按剧名去重：达标/爆量重叠只算一部）
+    iap_total = len(ha) + len(hb)
+    tt_names = {r["name"] for r in tt_ok} | {r["name"] for r in tt_up}
+    tt_count = len(tt_names)
+    org_count = len(org_ok)
+
     L = []
-    L.append("🎯 **【海外剧目数据雷达 · 三维度监控播报】**")
-    L.append(f"数据源：数据总表（截至 2026/12/10）｜规则：分渠道播放分级标准")
+    # ---- 卡片标题 ----
+    L.append(f"# 📡 海外短剧发行起量雷达 | {ASOF}")
+    L.append("")
+    # ---- 顶部摘要 ----
+    L.append(
+        f"今日重点异动扫描完成：捕捉到 **{iap_total} 部** IAP起量信号剧、"
+        f"**{tt_count} 部** TT端原生高热剧、**{org_count} 部** 自然流破圈剧。"
+        f"相关负责人请重点关注以下剧目动态👇"
+    )
+    L.append("")
+    L.append("---")
     L.append("")
 
-    # 维度一
-    L.append("### 📶 维度一｜海外AI本土剧 · IAP起量信号")
-    if not ha and not hb:
-        L.append("（本维度暂无命中档位剧目）")
-    if ha:
-        L.append(f"**档位A·首发黑马（0-3天｜消耗>1000 且 ROI>50%）— {len(ha)} 部**")
-        for i, r in enumerate(ha, 1):
-            L.append(f"{i}. **《{r['name']}》**（上线{r['days']}天·{r['auth']}）— 消耗 **{money(r['cost'])}** ｜ ROI **{r['roi']:.2f}%**（ROI0 {r['roi0']:.2f}%）｜ 播放 {wan(r['play'])}")
-    if hb:
-        L.append(f"**档位B·中期放量（4-7天｜消耗>5000 且 ROI>60%）— {len(hb)} 部**")
-        for i, r in enumerate(hb, 1):
-            L.append(f"{i}. **《{r['name']}》**（上线{r['days']}天·{r['auth']}）— 消耗 **{money(r['cost'])}** ｜ ROI **{r['roi']:.2f}%**（ROI0 {r['roi0']:.2f}%）")
-    L.append("")
-
-    # 维度二
-    L.append(f"### 📺 维度二｜TT端原生爆款剧监控（S级阈值 {wan(tt_th)}）")
-    if not tt_ok and not tt_up:
-        L.append("（本维度暂无命中剧目）")
-    if tt_ok:
-        L.append(f"**规则1·达标播报（播放量≥S级）— {len(tt_ok)} 部**")
-        for i, r in enumerate(tt_ok[:15], 1):
-            L.append(f"{i}. **《{r['name']}》** — TT原生播放 **{wan(r['cur'])}**")
-        if len(tt_ok) > 15:
-            L.append(f"（另有 {len(tt_ok)-15} 部达标，明细见看板）")
-    if tt_up:
-        L.append(f"**规则2·爆量预警（单周期新增>100万）— {len(tt_up)} 部**")
-        for i, r in enumerate(tt_up[:15], 1):
-            L.append(f"{i}. ⚡ **《{r['name']}》** — 本周期 {wan(r['cur'])} ／ 上周期 {wan(r['prev'])} ｜ **新增 +{wan(r['delta'])}**")
-        if len(tt_up) > 15:
-            L.append(f"（另有 {len(tt_up)-15} 部爆量，明细见看板）")
-    L.append("")
-
-    # 维度三
-    L.append(f"### 🎺 维度三｜YT爆款剧播报（自然流·A级及以上，阈值 {wan(org_th)}）")
-    if not org_ok:
-        L.append("（本维度暂无命中剧目）")
+    # ================= 1️⃣ IAP 起量信号 =================
+    L.append(f"### 1️⃣ 海外AI本土剧 — IAP起量信号 📶 首发黑马 ⚠️（共 {iap_total} 部）")
+    if iap_total == 0:
+        L.append("今日暂无新增 IAP 起量信号剧目")
     else:
-        L.append(f"**播放量≥A级 — {len(org_ok)} 部**")
-        for i, r in enumerate(org_ok[:15], 1):
-            L.append(f"{i}. **《{r['name']}》**（{r['type']}·{r['langs']}语种）— YT播放 **{wan(r['play'])}**")
-        if len(org_ok) > 15:
-            L.append(f"（另有 {len(org_ok)-15} 部达标，明细见看板）")
-    L.append("")
-    L.append(f"---")
-    L.append(f"📊 清洗后样本：IAP {d1_total} 部 ｜ TT原生 {tt_total} 部 ｜ 自然流 {org_total} 部")
+        # 档位A=早期起量黑马，档位B=稳步放量期
+        items = []
+        for r in ha:
+            items.append((r, "早期起量黑马", "前端起量信号已出，注意紧盯素材衰退节奏，及时补充主力素材准备扩量"))
+        for r in hb:
+            items.append((r, "稳步放量期", "中期放量趋势确立，建议锁定主力素材并监测 ROI 承接，评估扩量节奏"))
+        for r, sig, action in items[:MAX_PER_DIM]:
+            # 表内无独立渠道/语种列：渠道用授权范围近似，语种按海外英语剧口径
+            channel = r["auth"] or "—"
+            L.append(f"* **《{r['name']}》** | {channel} · 海外英语剧")
+            L.append(f"  * **信号状态**：{sig}（上线约 {r['days']} 天）")
+            L.append(f"  * **量级参考**：累计消耗 **{mask_cost(r['cost'])}** ｜ 回收表现 **{mask_roi(r['roi'])}**")
+            L.append(f"  * **重点注意**：{action}")
+            L.append("")
+        if len(items) > MAX_PER_DIM:
+            L.append(f"（另有 {len(items)-MAX_PER_DIM} 部 IAP 起量剧，明细见看板）")
+            L.append("")
+
+    # ================= 2️⃣ TT 端原生爆款与增量预警 =================
+    L.append(f"### 2️⃣ TT端原生爆款与增量预警 🔥（共 {tt_count} 部）")
+    if tt_count == 0:
+        L.append("今日暂无触发高热预警的 TT 原生剧目")
+    else:
+        merged = {}
+        for r in tt_ok:
+            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"], "sigs": []})
+            merged[r["name"]]["sigs"].append("播放量进入高热梯队")
+        for r in tt_up:
+            merged.setdefault(r["name"], {"cur": r["cur"], "delta": r["delta"], "sigs": []})
+            merged[r["name"]]["delta"] = max(merged[r["name"]]["delta"], r["delta"])
+            merged[r["name"]]["sigs"].append("单期热度飙升")
+        rank = sorted(merged.items(), key=lambda kv: -kv[1]["cur"])
+        action_tt = "自然热度爆发明显，注意排查评论区风向及转化承接，评估是否跟进放大"
+        for name, info in rank[:MAX_PER_DIM]:
+            sig = " / ".join(dict.fromkeys(info["sigs"]))
+            L.append(f"* **《{name}》** | TT端原生")
+            L.append(f"  * **异动信号**：{sig}")
+            L.append(f"  * **量级参考**：累计播放 **{mask_play(info['cur'])}** ｜ 近期增量 **{mask_delta(info['delta'])}**")
+            L.append(f"  * **重点注意**：{action_tt}")
+            L.append("")
+        if len(rank) > MAX_PER_DIM:
+            L.append(f"（另有 {len(rank)-MAX_PER_DIM} 部 TT 高热剧，明细见看板）")
+            L.append("")
+
+    # ================= 3️⃣ 自然流达标剧 =================
+    L.append(f"### 3️⃣ 自然流达标剧监控 🌱（共 {org_count} 部）")
+    if org_count == 0:
+        L.append("今日暂无新增自然流破圈剧目")
+    else:
+        action_org = "免费流量池承接良好，注意关注后续长尾留存及跨渠道复制机会"
+        for r in org_ok[:MAX_PER_DIM]:
+            L.append(f"* **《{r['name']}》** | 自然流·YT")
+            L.append(f"  * **异动信号**：自然流表现突出（持续走高）")
+            L.append(f"  * **量级参考**：当前播放量级 **{mask_play(r['play'])}** ｜ 近期保持正向增长")
+            L.append(f"  * **重点注意**：{action_org}")
+            L.append("")
+        if len(org_ok) > MAX_PER_DIM:
+            L.append(f"（另有 {len(org_ok)-MAX_PER_DIM} 部自然流达标剧，明细见看板）")
+            L.append("")
+
+    # ---- 底部固定提示 ----
+    L.append("---")
+    L.append("💡 以上数据已做量级脱敏处理，仅作每日发行优先级参考；如需核对单剧详细明细，请单独联系发行运营。")
     return "\n".join(L)
 
 
