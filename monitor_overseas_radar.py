@@ -549,9 +549,6 @@ def build_report(d1, d2, d3):
             L.append(f"  * **信号状态**：{sig}（上线约 {r['days']} 天）")
             L.append(f"  * **量级参考**：累计消耗 **{mask_cost(r['cost'])}** | 回收表现 **{mask_roi(r['roi'])}**")
             L.append("")
-        if len(items) > MAX_PER_DIM:
-            L.append(f"（另有 {len(items)-MAX_PER_DIM} 部，明细见看板）")
-            L.append("")
 
     # ================= 2️⃣ TT 端原生爆款与增量预警 =================
     L.append(f"### 2️⃣ TT端原生爆款与增量预警 🔥（共 {tt_count} 部）")
@@ -573,9 +570,6 @@ def build_report(d1, d2, d3):
             L.append(f"  * **异动信号**：{sig}")
             L.append(f"  * **量级参考**：累计播放 **{mask_play(info['cur'])}** | 近期增量 **{mask_delta(info['delta'])}**")
             L.append("")
-        if len(rank) > MAX_PER_DIM:
-            L.append(f"（另有 {len(rank)-MAX_PER_DIM} 部，明细见看板）")
-            L.append("")
 
     # ================= 3️⃣ YouTube 高播爆款监控 =================
     L.append(f"### 3️⃣ YouTube 高播爆款监控 📺（共 {org_count} 部）")
@@ -591,14 +585,9 @@ def build_report(d1, d2, d3):
             L.append(f"  * **异动信号**：YouTube 渠道热度破圈（进入高播梯队）")
             L.append(f"  * **量级参考**：累计播放 **{mask_play(r['play'])}** | 近期增量 **{mask_delta(None)}**")
             L.append("")
-        if len(org_ok) > MAX_PER_DIM:
-            L.append(f"（另有 {len(org_ok)-MAX_PER_DIM} 部，明细见看板）")
-            L.append("")
 
-    # ---- 底部固定提示 ----
-    L.append("---")
-    L.append("💡 以上数据已做量级脱敏处理，如需核对明细请单独联系发行运营。")
-    return "\n".join(L)
+    # 卡片在第三板块内容结束后直接收尾，底部不附加分割线/提示语/备注
+    return "\n".join(L).rstrip()
 
 
 def send_card(report, chat_id=None, user_id=None):
